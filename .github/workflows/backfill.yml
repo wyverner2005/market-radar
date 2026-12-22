@@ -23,11 +23,15 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,6 +43,7 @@ jobs:
           if [ "${{ inputs.force_full }}" = "true" ]; then FORCE="--force-full"; fi
           python3 -m etl.run_pipeline --market "${{ inputs.market }}" --backfill-days "${{ inputs.backfill_days }}" $FORCE
       - name: Commit backfilled snapshots
+        id: commit
         run: |
           git config user.name "market-radar-bot"
           git config user.email "market-radar-bot@users.noreply.github.com"
@@ -46,4 +51,12 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "data(backfill): ${{ inputs.market }} (${{ inputs.backfill_days }}d)"
             git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+  deploy-pages:
+    needs: backfill
+    if: needs.backfill.outputs.changed == 'true'
+    uses: ./.github/workflows/deploy-pages.yml
