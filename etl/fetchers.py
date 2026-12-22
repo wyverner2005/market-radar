@@ -13,22 +13,26 @@ Features:
 from __future__ import annotations
 
 import csv
+import http.client
 import io
 import json
+import math
+import re
+import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from typing import Any
 
 from .config import TW_INDUSTRY_CODE_MAP
 
 UA_POOL = [
+    "Mozilla/5.0",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
 ]
 
 YAHOO_HOSTS = ["query2.finance.yahoo.com", "query1.finance.yahoo.com"]
@@ -82,6 +86,65 @@ def _to_float(val: Any) -> float | None:
         return None
 
 
+def _parse_yahoo_chart_payload(raw: bytes, interval: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    data = json.loads(raw.decode("utf-8"))
+    result_list = data.get("chart", {}).get("result") or []
+    if not result_list:
+        return [], {}
+    res = result_list[0]
+    meta = res.get("meta", {})
+    timestamps = res.get("timestamp") or []
+    quote = (res.get("indicators", {}).get("quote") or [{}])[0]
+    adj_list = (res.get("indicators", {}).get("adjclose") or [{}])[0].get("adjclose") or []
+    opens = quote.get("open") or []
+    highs = quote.get("high") or []
+    lows = quote.get("low") or []
+    closes = quote.get("close") or []
+    vols = quote.get("volume") or []
+
+    bars: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for i, ts in enumerate(timestamps):
+        c = closes[i] if i < len(closes) else None
+        if c is None or not math.isfinite(float(c)) or c <= 0:
+            continue
+        o = opens[i] if i < len(opens) and opens[i] is not None and math.isfinite(float(opens[i])) else c
+        h = highs[i] if i < len(highs) and highs[i] is not None and math.isfinite(float(highs[i])) else max(o, c)
+        l = lows[i] if i < len(lows) and lows[i] is not None and math.isfinite(float(lows[i])) else min(o, c)
+        v = vols[i] if i < len(vols) and vols[i] is not None and math.isfinite(float(vols[i])) else 0.0
+        ac = adj_list[i] if i < len(adj_list) and adj_list[i] is not None and math.isfinite(float(adj_list[i])) and float(adj_list[i]) > 0 else c
+        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+        if interval == "1d":
+            key = dt.strftime("%Y-%m-%d")
+            if key in seen_keys:
+                bars = [b for b in bars if b["trade_date"] != key]
+            seen_keys.add(key)
+            bars.append(
+                {
+                    "trade_date": key,
+                    "open": round(float(o), 4),
+                    "high": round(float(h), 4),
+                    "low": round(float(l), 4),
+                    "close": round(float(c), 4),
+                    "adj_close": round(float(ac), 4),
+                    "volume": float(max(0.0, v)),
+                    "turnover": round(float(c) * float(max(0.0, v)), 2),
+                }
+            )
+        else:
+            bars.append(
+                {
+                    "t": int(ts),
+                    "o": round(float(o), 3),
+                    "h": round(float(h), 3),
+                    "l": round(float(l), 3),
+                    "c": round(float(c), 3),
+                    "v": round(float(max(0.0, v)), 1),
+                }
+            )
+    return bars, meta
+
+
 def fetch_yahoo_chart(
     symbol: str,
     interval: str = "1d",
@@ -116,63 +179,7 @@ def fetch_yahoo_chart(
     if raw is None:
         assert last_err is not None
         raise last_err
-
-    data = json.loads(raw.decode("utf-8"))
-    result_list = data.get("chart", {}).get("result") or []
-    if not result_list:
-        return [], {}
-    res = result_list[0]
-    meta = res.get("meta", {})
-    timestamps = res.get("timestamp") or []
-    quote = (res.get("indicators", {}).get("quote") or [{}])[0]
-    adj_list = (res.get("indicators", {}).get("adjclose") or [{}])[0].get("adjclose") or []
-    opens = quote.get("open") or []
-    highs = quote.get("high") or []
-    lows = quote.get("low") or []
-    closes = quote.get("close") or []
-    vols = quote.get("volume") or []
-
-    bars: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
-    for i, ts in enumerate(timestamps):
-        c = closes[i] if i < len(closes) else None
-        if c is None or c <= 0:
-            continue
-        o = opens[i] if i < len(opens) and opens[i] is not None else c
-        h = highs[i] if i < len(highs) and highs[i] is not None else max(o, c)
-        l = lows[i] if i < len(lows) and lows[i] is not None else min(o, c)
-        v = vols[i] if i < len(vols) and vols[i] is not None else 0.0
-        ac = adj_list[i] if i < len(adj_list) and adj_list[i] is not None else c
-        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-        if interval == "1d":
-            key = dt.strftime("%Y-%m-%d")
-            if key in seen_keys:
-                bars = [b for b in bars if b["trade_date"] != key]
-            seen_keys.add(key)
-            bars.append(
-                {
-                    "trade_date": key,
-                    "open": round(float(o), 4),
-                    "high": round(float(h), 4),
-                    "low": round(float(l), 4),
-                    "close": round(float(c), 4),
-                    "adj_close": round(float(ac), 4),
-                    "volume": float(v),
-                    "turnover": round(float(c) * float(v), 2),
-                }
-            )
-        else:
-            bars.append(
-                {
-                    "t": int(ts),
-                    "o": round(float(o), 3),
-                    "h": round(float(h), 3),
-                    "l": round(float(l), 3),
-                    "c": round(float(c), 3),
-                    "v": round(float(v), 1),
-                }
-            )
-    return bars, meta
+    return _parse_yahoo_chart_payload(raw, interval)
 
 
 def fetch_yahoo_batch(
@@ -181,35 +188,159 @@ def fetch_yahoo_batch(
     range_map: dict[str, str] | None = None,
     default_range: str = "2y",
     max_workers: int = 4,
+    pace_sec: float = 0.055,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
-    """Fetch multiple Yahoo symbols with polite rate pacing to avoid HTTP 429."""
+    """Persistent HTTP/1.1 Keep-Alive dual-host Yahoo Finance batch fetcher.
+
+    Features:
+    - One persistent TCP+TLS socket per worker thread (zero repeated DNS lookups)
+    - Global thread-safe pacing (~18 req/s) staying below Yahoo's burst 429 ceiling
+    - Shared 429 cooldown so all workers pause gracefully instead of spiraling
+    - Live progress reporting every 200 symbols
+    """
+    if not symbols:
+        return {}, {}
+
+    import threading
+
     results: dict[str, list[dict[str, Any]]] = {}
     errors: dict[str, str] = {}
     rmap = range_map or {}
+    n_workers = max(1, min(max_workers, len(symbols), 4))
+    total = len(symbols)
 
-    def _task(idx_sym: tuple[int, str]) -> tuple[str, list[dict[str, Any]]]:
-        i, sym = idx_sym
-        time.sleep(0.15)
-        bars, _ = fetch_yahoo_chart(
-            sym,
-            interval=interval,
-            range_str=rmap.get(sym, default_range),
-            host_idx=i,
-        )
-        return sym, bars
+    pace_lock = threading.Lock()
+    state = {"next_slot": 0.0, "cooldown_until": 0.0, "done": 0, "ok": 0, "err": 0, "t0": time.monotonic()}
 
-    with ThreadPoolExecutor(max_workers=min(max_workers, 4)) as pool:
-        futs = {pool.submit(_task, (i, s)): s for i, s in enumerate(symbols)}
-        for fut in as_completed(futs):
-            sym = futs[fut]
+    def _acquire_slot(min_gap: float) -> None:
+        while True:
+            with pace_lock:
+                now = time.monotonic()
+                wait_until = max(state["next_slot"], state["cooldown_until"])
+                if now >= wait_until:
+                    state["next_slot"] = now + min_gap
+                    return
+                sleep_for = wait_until - now
+            time.sleep(min(sleep_for, 1.0))
+
+    def _trigger_cooldown(sec: float) -> None:
+        with pace_lock:
+            target = time.monotonic() + sec
+            if target > state["cooldown_until"]:
+                state["cooldown_until"] = target
+
+    def _mark_done(is_ok: bool) -> None:
+        with pace_lock:
+            state["done"] += 1
+            if is_ok:
+                state["ok"] += 1
+            else:
+                state["err"] += 1
+            d = state["done"]
+            if total >= 150 and (d % 200 == 0 or d == total):
+                dt = max(0.1, time.monotonic() - state["t0"])
+                print(
+                    f"    ... {d}/{total} ({state['ok']} ok, {state['err']} err, {d/dt:.1f} sym/s)",
+                    flush=True,
+                )
+
+    def _run_worker(worker_id: int, chunk: list[str], gap: float, track_progress: bool = True) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
+        loc_res: dict[str, list[dict[str, Any]]] = {}
+        loc_err: dict[str, str] = {}
+        host_idx = worker_id % len(YAHOO_HOSTS)
+        ua = UA_POOL[worker_id % len(UA_POOL)]
+        ssl_ctx = ssl.create_default_context()
+        conn: http.client.HTTPSConnection | None = None
+
+        def _connect(h_idx: int) -> http.client.HTTPSConnection:
+            return http.client.HTTPSConnection(YAHOO_HOSTS[h_idx % len(YAHOO_HOSTS)], timeout=12, context=ssl_ctx)
+
+        conn = _connect(host_idx)
+        try:
+            for sym in chunk:
+                rng = rmap.get(sym, default_range)
+                enc = urllib.parse.quote(sym, safe="")
+                path = f"/v8/finance/chart/{enc}?interval={interval}&range={rng}&includePrePost=false&events=div,split"
+                ok = False
+                last_msg = "unknown"
+                for attempt in range(4):
+                    _acquire_slot(gap)
+                    try:
+                        conn.request(
+                            "GET",
+                            path,
+                            headers={
+                                "User-Agent": ua,
+                                "Accept": "application/json",
+                                "Connection": "keep-alive",
+                            },
+                        )
+                        resp = conn.getresponse()
+                        body = resp.read()
+                        if resp.status == 200:
+                            bars, _ = _parse_yahoo_chart_payload(body, interval)
+                            if bars:
+                                loc_res[sym] = bars
+                                ok = True
+                                break
+                            last_msg = "empty_series"
+                            break
+                        if resp.status in (400, 404):
+                            last_msg = f"HTTP_{resp.status}"
+                            break
+                        if resp.status == 429:
+                            last_msg = "HTTP_429"
+                            host_idx = (host_idx + 1) % len(YAHOO_HOSTS)
+                            try:
+                                conn.close()
+                            except Exception:
+                                pass
+                            _trigger_cooldown(4.0 * (attempt + 1))
+                            conn = _connect(host_idx)
+                            continue
+                        last_msg = f"HTTP_{resp.status}"
+                        time.sleep(0.5 * (attempt + 1))
+                    except Exception as exc:
+                        last_msg = f"{type(exc).__name__}: {exc}"
+                        host_idx = (host_idx + 1) % len(YAHOO_HOSTS)
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+                        time.sleep(0.4 * (attempt + 1))
+                        conn = _connect(host_idx)
+                if not ok:
+                    loc_err[sym] = last_msg
+                if track_progress:
+                    _mark_done(ok)
+        finally:
             try:
-                _, bars = fut.result()
-                if bars:
-                    results[sym] = bars
-                else:
-                    errors[sym] = "empty_series"
-            except Exception as exc:
-                errors[sym] = f"{type(exc).__name__}: {exc}"
+                if conn:
+                    conn.close()
+            except Exception:
+                pass
+        return loc_res, loc_err
+
+    chunks = [symbols[i::n_workers] for i in range(n_workers)]
+    with ThreadPoolExecutor(max_workers=n_workers) as pool:
+        futs = [pool.submit(_run_worker, i, chunks[i], pace_sec, True) for i in range(n_workers) if chunks[i]]
+        for fut in as_completed(futs):
+            lr, le = fut.result()
+            results.update(lr)
+            errors.update(le)
+
+    # Polite single-pass retry for transient non-404 errors (e.g. brief 429 / socket reset)
+    retry_syms = [s for s, msg in errors.items() if msg not in ("HTTP_404", "HTTP_400", "empty_series")]
+    if retry_syms:
+        print(f"    ... Retrying {len(retry_syms)} transient failures gently...", flush=True)
+        time.sleep(3.0)
+        r_res, r_err = _run_worker(0, retry_syms, max(pace_sec, 0.14), False)
+        for s, bars in r_res.items():
+            results[s] = bars
+            errors.pop(s, None)
+        for s, msg in r_err.items():
+            errors[s] = msg
+
     return results, errors
 
 
@@ -429,3 +560,171 @@ def fetch_us_treasury_yields(year: int | None = None) -> tuple[dict[str, list[di
     for k in out:
         out[k].sort(key=lambda b: b["trade_date"])
     return out, errors
+
+
+# =============================================================================
+# Full-Market US S&P Composite 1500 (S&P 500 + MidCap 400 + SmallCap 600)
+# with Official GICS 11 Sectors & Official GICS Sub-Industries
+# =============================================================================
+GICS_SECTOR_NORMALIZE: dict[str, str] = {
+    "Information Technology": "Technology",
+    "Technology": "Technology",
+    "Communication Services": "Communication Services",
+    "Consumer Discretionary": "Consumer Discretionary",
+    "Financials": "Financials",
+    "Health Care": "Health Care",
+    "Industrials": "Industrials",
+    "Energy": "Energy",
+    "Materials": "Materials",
+    "Consumer Staples": "Consumer Staples",
+    "Utilities": "Utilities",
+    "Real Estate": "Real Estate",
+}
+
+
+class _WikiTableParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_table = False
+        self.table_depth = 0
+        self.tables: list[list[list[str]]] = []
+        self.cur_table: list[list[str]] = []
+        self.cur_row: list[str] = []
+        self.in_cell = False
+        self.cur_cell: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "table":
+            cls = dict(attrs).get("class") or ""
+            if "wikitable" in cls and not self.in_table:
+                self.in_table = True
+                self.table_depth = 1
+                self.cur_table = []
+            elif self.in_table:
+                self.table_depth += 1
+        elif self.in_table and self.table_depth == 1:
+            if tag == "tr":
+                self.cur_row = []
+            elif tag in ("td", "th"):
+                self.in_cell = True
+                self.cur_cell = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "table" and self.in_table:
+            self.table_depth -= 1
+            if self.table_depth == 0:
+                self.in_table = False
+                self.tables.append(self.cur_table)
+        elif self.in_table and self.table_depth == 1:
+            if tag in ("td", "th") and self.in_cell:
+                self.in_cell = False
+                self.cur_row.append(re.sub(r"\s+", " ", "".join(self.cur_cell)).strip())
+            elif tag == "tr" and self.cur_row:
+                self.cur_table.append(self.cur_row)
+
+    def handle_data(self, data: str) -> None:
+        if self.in_cell:
+            self.cur_cell.append(data)
+
+
+def fetch_us_sp1500_universe() -> tuple[list[dict[str, Any]], list[str]]:
+    """Fetch official S&P Composite 1500 (S&P 500 + 400 + 600) with GICS Sector & Sub-Industry."""
+    sources = [
+        ("SP500", "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"),
+        ("SP400", "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies"),
+        ("SP600", "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies"),
+    ]
+    seen: dict[str, dict[str, Any]] = {}
+    errors: list[str] = []
+
+    for tier, url in sources:
+        try:
+            html = http_get_bytes(url, timeout=15, retries=3).decode("utf-8", errors="ignore")
+            parser = _WikiTableParser()
+            parser.feed(html)
+            if not parser.tables:
+                errors.append(f"{tier}: no wikitable found")
+                continue
+            rows = parser.tables[0]
+            if len(rows) < 10:
+                errors.append(f"{tier}: table too small ({len(rows)})")
+                continue
+            hdr = [h.lower() for h in rows[0]]
+            idx_sym = next((i for i, h in enumerate(hdr) if "symbol" in h or "ticker" in h), 0)
+            idx_name = next((i for i, h in enumerate(hdr) if "security" in h or "company" in h), 1)
+            idx_sec = next((i for i, h in enumerate(hdr) if "sector" in h), 2)
+            idx_sub = next((i for i, h in enumerate(hdr) if "sub-industry" in h or "sub industry" in h), 3)
+
+            for r in rows[1:]:
+                if len(r) <= max(idx_sym, idx_name, idx_sec):
+                    continue
+                raw_sym = r[idx_sym].strip().upper()
+                raw_sym = re.sub(r"\[.*?\]", "", raw_sym).strip()
+                if not raw_sym or len(raw_sym) > 8:
+                    continue
+                # Yahoo uses hyphen for share classes (BRK.B -> BRK-B)
+                yahoo_sym = raw_sym.replace(".", "-")
+                code = raw_sym
+                name = re.sub(r"\[.*?\]", "", r[idx_name]).strip()
+                raw_sec = re.sub(r"\[.*?\]", "", r[idx_sec]).strip()
+                sector = GICS_SECTOR_NORMALIZE.get(raw_sec, raw_sec)
+                if sector not in GICS_SECTOR_NORMALIZE.values():
+                    continue
+                sub_ind = re.sub(r"\[.*?\]", "", r[idx_sub]).strip() if len(r) > idx_sub else ""
+                if code not in seen:
+                    seen[code] = {
+                        "code": code,
+                        "yahoo_symbol": yahoo_sym,
+                        "name": name,
+                        "sector": sector,
+                        "sub_industry": sub_ind,
+                        "themes": [],
+                        "tier": tier,
+                    }
+        except Exception as exc:
+            errors.append(f"{tier}: {exc}")
+
+    # Fallback CSV for S&P 500 if Wikipedia failed completely
+    if len(seen) < 400:
+        try:
+            raw = http_get_bytes(
+                "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv",
+                timeout=12,
+                retries=2,
+            ).decode("utf-8-sig")
+            for row in csv.DictReader(io.StringIO(raw)):
+                code = (row.get("Symbol") or "").strip().upper()
+                if not code or code in seen:
+                    continue
+                sector = GICS_SECTOR_NORMALIZE.get((row.get("GICS Sector") or "").strip(), "")
+                if not sector:
+                    continue
+                seen[code] = {
+                    "code": code,
+                    "yahoo_symbol": code.replace(".", "-"),
+                    "name": (row.get("Security") or code).strip(),
+                    "sector": sector,
+                    "sub_industry": (row.get("GICS Sub-Industry") or "").strip(),
+                    "themes": [],
+                    "tier": "SP500",
+                }
+        except Exception as exc:
+            errors.append(f"gh_sp500_fallback: {exc}")
+
+    return list(seen.values()), errors
+
+
+def fetch_yfinance_daily_chunked(
+    symbols: list[str],
+    period: str = "2y",
+    chunk_size: int = 100,
+    threads: int = 4,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
+    """High-throughput daily OHLCV downloader via persistent HTTP/1.1 Keep-Alive Yahoo v8."""
+    return fetch_yahoo_batch(
+        symbols,
+        interval="1d",
+        default_range=period,
+        max_workers=min(threads, 4),
+        pace_sec=0.025,
+    )

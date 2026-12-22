@@ -1,0 +1,3 @@
+# Market Radar V1.1 ETL runs purely on Python 3.12+ standard library
+# (http.client HTTP/1.1 Keep-Alive, sqlite3, zoneinfo, json, csv, html.parser).
+# Zero third-party runtime dependencies required.

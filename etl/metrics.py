@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
@@ -234,6 +235,15 @@ def build_market_analytics(
         vols = [b["volume"] for b in bars]
         turnovers = [b["turnover"] for b in bars]
         d_to_idx = {d: i for i, d in enumerate(dates)}
+        pref_adj = [0.0]
+        pref_turn = [0.0]
+        acc_a = 0.0
+        acc_t = 0.0
+        for a, t in zip(adj, turnovers):
+            acc_a += a
+            acc_t += t
+            pref_adj.append(acc_a)
+            pref_turn.append(acc_t)
         stock_series[meta["code"]] = {
             "meta": meta,
             "dates": dates,
@@ -243,6 +253,8 @@ def build_market_analytics(
             "lows": lows,
             "vols": vols,
             "turnovers": turnovers,
+            "pref_adj": pref_adj,
+            "pref_turn": pref_turn,
             "d_to_idx": d_to_idx,
             "bars": bars,
         }
@@ -309,11 +321,10 @@ def build_market_analytics(
         for code, ss in stock_series.items():
             idx = ss["d_to_idx"].get(d)
             if idx is None:
-                # Use most recent bar <= d (handles occasional stock trading halts cleanly without lookahead)
-                earlier = [i for i, dt in enumerate(ss["dates"]) if dt <= d]
-                if not earlier:
+                pos = bisect_right(ss["dates"], d) - 1
+                if pos < 0:
                     continue
-                idx = earlier[-1]
+                idx = pos
             rs_raw, qdict = compute_rs_raw_at(ss["adj"], idx)
             if rs_raw is not None:
                 raw_map[code] = rs_raw
@@ -322,7 +333,7 @@ def build_market_analytics(
         rs_raw_by_date[d] = raw_map
         rs_by_date[d] = _percentile_ranks(raw_map)
 
-    # Identify canonical sectors present in core universe (keep sectors with >= 2 tracked leaders)
+    # Identify canonical sectors present in universe (keep sectors with >= 2 tracked stocks)
     sector_members: dict[str, list[str]] = defaultdict(list)
     for code, ss in stock_series.items():
         sector_members[ss["meta"]["sector"]].append(code)
@@ -331,6 +342,16 @@ def build_market_analytics(
         key=lambda s: len(sector_members[s]),
         reverse=True,
     )
+
+    # Pre-index US Sector ETFs once outside the 140-day loop
+    etf_indexed: dict[str, tuple[dict[str, int], list[float]]] = {}
+    for sec, etf_sym in (sector_etf_map or {}).items():
+        if etf_sym and etf_sym in bars_by_sym:
+            ebars = bars_by_sym[etf_sym]
+            etf_indexed[sec] = (
+                {b["trade_date"]: i for i, b in enumerate(ebars)},
+                [b["adj_close"] for b in ebars],
+            )
 
     # 2. Compute 60D daily sector metrics, rank migration, heatmap matrix, and market breadth
     sector_daily_history: dict[str, list[dict[str, Any]]] = {s: [] for s in canonical_sectors}
@@ -360,12 +381,14 @@ def build_market_analytics(
     mkt_eq_curve: list[float] = [100.0]
     mkt_vw_curve: list[float] = [100.0]
     cum_ad = 0
+    replay_dates_set = set(replay_dates)
 
     for d_i, d in enumerate(all_dates[-min(140, len(all_dates)) :]):
-        is_replay_day = d in replay_dates
+        is_replay_day = d in replay_dates_set
         tot_turnover = 0.0
         sec_turnovers: dict[str, float] = {}
         sec_stats_day: dict[str, dict[str, Any]] = {}
+        day_rs_map = rs_by_date.get(d, {})
 
         # Market breadth counters
         m_adv = m_dec = m_gt20 = m_gt50 = m_gt200 = m_nh = m_nl = m_rs90 = m_tot = 0
@@ -392,11 +415,13 @@ def build_market_analytics(
                 ss = stock_series[code]
                 idx = ss["d_to_idx"].get(d)
                 if idx is None:
-                    earlier = [i for i, dt in enumerate(ss["dates"]) if dt <= d]
-                    if not earlier:
+                    pos = bisect_right(ss["dates"], d) - 1
+                    if pos < 0:
                         continue
-                    idx = earlier[-1]
+                    idx = pos
                 adj = ss["adj"]
+                pa = ss["pref_adj"]
+                pt = ss["pref_turn"]
                 c_now = adj[idx]
                 c_prev = adj[idx - 1] if idx >= 1 else None
                 r1 = _pct(c_now, c_prev)
@@ -404,9 +429,10 @@ def build_market_analytics(
                 r20 = _pct(c_now, adj[idx - 20]) if idx >= 20 else None
                 r60 = _pct(c_now, adj[idx - 60]) if idx >= 60 else None
                 t_val = ss["turnovers"][idx] if ss["dates"][idx] == d else 0.0
-                # Weight by 20D avg turnover as liquid cap/activity proxy
-                t20_win = ss["turnovers"][max(0, idx - 19) : idx + 1]
-                t20_avg = (sum(t20_win) / len(t20_win)) if t20_win else 1.0
+                # O(1) 20D average turnover via prefix sum
+                t20_start = max(0, idx - 19)
+                t20_len = idx - t20_start + 1
+                t20_avg = (pt[idx + 1] - pt[t20_start]) / t20_len if t20_len > 0 else 1.0
                 w = max(t20_avg, 1.0)
                 s_turn += t_val
                 if t20_avg > 0 and t_val > 0:
@@ -439,37 +465,35 @@ def build_market_analytics(
                     r60_w_num += r60 * w
                     r60_w_den += w
 
-                ma20 = _sma(adj[: idx + 1], 20)
-                ma50 = _sma(adj[: idx + 1], 50)
-                ma200 = _sma(adj[: idx + 1], 200)
-                if ma20 and c_now > ma20:
-                    s_gt20 += 1
-                    m_gt20 += 1
-                if ma50 and c_now > ma50:
-                    s_gt50 += 1
-                    m_gt50 += 1
-                if ma200 and c_now > ma200:
-                    s_gt200 += 1
-                    m_gt200 += 1
+                if is_replay_day:
+                    if idx >= 19 and c_now > (pa[idx + 1] - pa[idx - 19]) / 20.0:
+                        s_gt20 += 1
+                        m_gt20 += 1
+                    if idx >= 49 and c_now > (pa[idx + 1] - pa[idx - 49]) / 50.0:
+                        s_gt50 += 1
+                        m_gt50 += 1
+                    if idx >= 199 and c_now > (pa[idx + 1] - pa[idx - 199]) / 200.0:
+                        s_gt200 += 1
+                        m_gt200 += 1
 
-                win_252 = adj[max(0, idx - 251) : idx + 1]
-                if win_252:
-                    hi52 = max(win_252)
-                    lo52 = min(win_252)
-                    if hi52 > 0 and c_now >= hi52 * 0.985:
-                        s_nh += 1
-                        m_nh += 1
-                    if lo52 > 0 and c_now <= lo52 * 1.015:
-                        m_nl += 1
+                    win_252 = adj[max(0, idx - 251) : idx + 1]
+                    if win_252:
+                        hi52 = max(win_252)
+                        lo52 = min(win_252)
+                        if hi52 > 0 and c_now >= hi52 * 0.985:
+                            s_nh += 1
+                            m_nh += 1
+                        if lo52 > 0 and c_now <= lo52 * 1.015:
+                            m_nl += 1
 
-                rs_v = rs_by_date.get(d, {}).get(code)
-                if rs_v is not None:
-                    s_rs_vals.append(rs_v)
-                    if rs_v >= 80:
-                        s_rs80 += 1
-                    if rs_v >= 90:
-                        s_rs90 += 1
-                        m_rs90 += 1
+                    rs_v = day_rs_map.get(code)
+                    if rs_v is not None:
+                        s_rs_vals.append(rs_v)
+                        if rs_v >= 80:
+                            s_rs80 += 1
+                        if rs_v >= 90:
+                            s_rs90 += 1
+                            m_rs90 += 1
 
             eq_1d = round(statistics.mean(r1_list), 2) if r1_list else 0.0
             vw_1d = round(r1_w_num / r1_w_den, 2) if r1_w_den > 0 else eq_1d
@@ -481,13 +505,11 @@ def build_market_analytics(
             vw_60d = round(r60_w_num / r60_w_den, 2) if r60_w_den > 0 else eq_60d
 
             # If US canonical sector ETF exists, use ETF return for Cap-Weighted accuracy
-            etf_sym = (sector_etf_map or {}).get(sec)
-            if etf_sym and etf_sym in bars_by_sym:
-                ebars = bars_by_sym[etf_sym]
-                emap = {b["trade_date"]: i for i, b in enumerate(ebars)}
+            etf_entry = etf_indexed.get(sec)
+            if etf_entry is not None:
+                emap, eadj = etf_entry
                 eidx = emap.get(d)
                 if eidx is not None:
-                    eadj = [b["adj_close"] for b in ebars]
                     vw_1d = _pct(eadj[eidx], eadj[eidx - 1]) if eidx >= 1 else vw_1d
                     vw_5d = _pct(eadj[eidx], eadj[eidx - 5]) if eidx >= 5 else vw_5d
                     vw_20d = _pct(eadj[eidx], eadj[eidx - 20]) if eidx >= 20 else vw_20d

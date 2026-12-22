@@ -433,9 +433,15 @@ window.MRCharts = (function () {
     }
     if (!allCandles || allCandles.length < 2) {
       ctx.fillStyle = palette.text;
-      ctx.font = '13px "Noto Sans TC", Inter, sans-serif';
+      ctx.font = '600 13px "Noto Sans TC", Inter, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillText(`無 ${tf.toUpperCase()} K 線資料`, width / 2, height / 2);
+      if (tf === "1h" || tf === "4h") {
+        ctx.fillText(`1H / 4H 僅預先收錄前 220 強領袖股`, width / 2, height / 2 - 10);
+        ctx.font = '12px "Noto Sans TC", Inter, sans-serif';
+        ctx.fillText(`可檢視 1D / 1W 或點擊右上方 TradingView`, width / 2, height / 2 + 12);
+      } else {
+        ctx.fillText(`無 ${tf.toUpperCase()} K 線資料`, width / 2, height / 2);
+      }
       return;
     }
 
@@ -806,9 +812,9 @@ window.MRCharts = (function () {
     const nSec = Math.max(1, allSectors.length);
 
     const w = Math.max(680, container.clientWidth || 960);
-    const h = 340;
+    const h = Math.max(340, Math.min(520, nSec * 15 + 40));
     const padL = 42;
-    const padR = 158;
+    const padR = 166;
     const padT = 18;
     const padB = 28;
     const plotW = w - padL - padR;
@@ -820,8 +826,9 @@ window.MRCharts = (function () {
     let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" style="display:block;overflow:visible">`;
 
     // Rank gridlines
+    const rStep = nSec > 20 ? 5 : nSec > 12 ? 2 : 1;
     for (let r = 1; r <= nSec; r++) {
-      if (nSec > 12 && r !== 1 && r !== nSec && r % 2 !== 0) continue;
+      if (r !== 1 && r !== nSec && r % rStep !== 0) continue;
       const y = yFor(r);
       svg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="var(--chart-grid)" stroke-width="1"/>`;
       svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="var(--chart-axis)" font-size="11.5" font-family="var(--font-mono)">#${r}</text>`;

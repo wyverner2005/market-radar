@@ -57,8 +57,10 @@
     market: PREFS.lastMarket === "us" ? "us" : "tw",
     manifest: null,
     data: { tw: null, us: null, global: null },
-    charts: { tw: null, us: null },
-    chartsPromise: { tw: null, us: null },
+    chartCache: { tw: {}, us: {} },
+    topChartLoaded: { tw: false, us: false },
+    topChartPromise: { tw: null, us: null },
+    shardPromises: { tw: {}, us: {} },
     replay: { tw: null, us: null },
     replayPromise: { tw: null, us: null },
 
@@ -85,7 +87,10 @@
     rsSort: "rs",
     rsSearch: "",
     rsWatchlistOnly: false,
+    rsOnly1h: false,
     rsWallLimit: 16,
+    rsTablePage: 1,
+    rsTablePerPage: 100,
 
     // Industry Explorer controls
     indTab: "sub",
@@ -213,23 +218,58 @@
   }
 
   // =========================================================================
-  // Data Loader (Fast Core Paint + Non-Blocking Background Prefetch)
+  // Sharded Chart Data Loader (Fast Core Paint + Top 150 Warm-up + 16 Shards)
   // =========================================================================
+  function shardForCode(code, numShards = 16) {
+    let h = 0;
+    for (let i = 0; i < code.length; i++) {
+      h = (Math.imul(h, 31) + code.charCodeAt(i)) >>> 0;
+    }
+    return h % numShards;
+  }
+
   async function loadJSON(path) {
     const resp = await fetch(path, { cache: "no-cache" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${path}`);
     return resp.json();
   }
 
-  function ensureCharts(market) {
-    if (STATE.charts[market]) return Promise.resolve(STATE.charts[market]);
-    if (!STATE.chartsPromise[market]) {
-      STATE.chartsPromise[market] = loadJSON(`./data/charts_${market}.json`).then((d) => {
-        STATE.charts[market] = d;
-        return d;
-      });
+  function ensureTopCharts(market) {
+    if (STATE.topChartLoaded[market]) return Promise.resolve(STATE.chartCache[market]);
+    if (!STATE.topChartPromise[market]) {
+      STATE.topChartPromise[market] = loadJSON(`./data/charts/${market}/top.json`)
+        .then((bundle) => {
+          Object.assign(STATE.chartCache[market], bundle);
+          STATE.topChartLoaded[market] = true;
+          return STATE.chartCache[market];
+        })
+        .catch(() => STATE.chartCache[market]);
     }
-    return STATE.chartsPromise[market];
+    return STATE.topChartPromise[market];
+  }
+
+  async function getChartForStock(market, stock) {
+    const code = stock.code;
+    if (STATE.chartCache[market][code]) return STATE.chartCache[market][code];
+    // Wait for Top 150 warm bundle first if stock is likely in Top 150
+    if ((stock.rank || 999) <= 155) {
+      await ensureTopCharts(market);
+      if (STATE.chartCache[market][code]) return STATE.chartCache[market][code];
+    }
+    const sh = stock.sh != null ? stock.sh : shardForCode(code);
+    if (!STATE.shardPromises[market][sh]) {
+      STATE.shardPromises[market][sh] = loadJSON(`./data/charts/${market}/s${sh}.json`)
+        .then((shardData) => {
+          Object.assign(STATE.chartCache[market], shardData);
+          return shardData;
+        })
+        .catch((err) => {
+          delete STATE.shardPromises[market][sh];
+          throw err;
+        });
+    }
+    await STATE.shardPromises[market][sh];
+    return STATE.chartCache[market][code] || null;
   }
 
   function ensureReplay(market) {
@@ -255,13 +295,11 @@
     STATE.data.us = us;
     STATE.data.global = globalData;
 
-    // Non-blocking background warm-up so switching to RS Wall / Replay is instantaneous
+    // Non-blocking background warm-up of Top 150 charts & replay snapshots
     setTimeout(() => {
-      ensureCharts("tw").catch(() => {});
-      ensureCharts("us").catch(() => {});
-      ensureReplay("tw").catch(() => {});
-      ensureReplay("us").catch(() => {});
-    }, 60);
+      ensureTopCharts(STATE.market).catch(() => {});
+      ensureReplay(STATE.market).catch(() => {});
+    }, 80);
   }
 
   function currentMarketData() { return STATE.data[STATE.market]; }
@@ -499,10 +537,11 @@
       "資料日期、完整性與計算說明",
       `${rows}
        <div class="footnote">
-         <strong>核心口徑說明：</strong><br>
-         • <strong>台股市場廣度 (1,949 檔) vs RS 追蹤母體 (113 檔)</strong>：台股漲跌家數與全市場成交占比取自 TWSE / TPEx 官方全市場日報（1,949 檔普通股）；個股 RS 圖牆與 20/50/200MA 則計算自涵蓋各主流產業之 113 檔高流動性核心領袖股（美股為 88 檔領袖股＋GICS 11 大板塊 ETF）。<br>
-         • <strong>RS 公式</strong>：採用四季加權報酬率（Q1×50% + Q2×25% + Q3×15% + Q4×10%）於同市場母體做 1–99 百分位排名；日線與報酬率皆已做股票分割與除權息還原。高 RS 但近 20 日回檔（例如塑膠板塊）代表過去 2–4 季累計漲幅強勁、近期正在回測修正，請搭配 20D 報酬與四象限判讀。<br>
-         • <strong>自動更新機制</strong>：Python + SQLite 增量快取 + GitHub Actions 盤後分市場排程（零 LLM 消耗），美股在收盤前自動過濾未完成盤中 K 棒以確保量價與 RVOL 正確。
+         <strong>全市場母體與口徑說明：</strong><br>
+         • <strong>台股全市場母體</strong>：全市場漲跌家數取自 TWSE / TPEx 官方日報（${STATE.data.tw?.official_market?.total_stocks || "1,949"} 檔上市櫃普通股）；RS 排名、30 板塊輪動與 20/50/200MA 廣度涵蓋全部活躍流動性標的（日成交額 ≥ 500 萬台幣，共 <strong>${STATE.data.tw?.universe_count || "1,000+"} 檔</strong>）。<br>
+         • <strong>美股全市場母體</strong>：涵蓋 S&P Composite 1500（S&P 500 + MidCap 400 + SmallCap 600）及精選領袖共 <strong>${STATE.data.us?.universe_count || "1,500+"} 檔</strong>，依官方 GICS 11 大板塊＋SPDR 板塊 ETF 與次產業分類。<br>
+         • <strong>分片圖表架構</strong>：全市場標的均具備完整 260 日還原日線（1D / 1W）並切為 16 個輕量分片按需載入；前 220 強 RS 與高成交領袖另預先快取 3 個月 1H（180 根）支援 1H / 4H 雙週期看圖。<br>
+         • <strong>自主更新機制</strong>：Python + yfinance/TWSE/TPEx + SQLite 增量快取 + GitHub Actions 盤後分市場排程（零 LLM 消耗）。
        </div>`
     );
   }
@@ -691,14 +730,14 @@
       <section class="section-block">
         <div class="section-head">
           <h1 class="section-title">市場環境 <span class="section-desc">${isTW ? "台灣市場" : "美國市場"} · 收盤基準 ${esc(md.as_of_date)}</span></h1>
-          <span class="section-desc">${isTW && off.total_stocks ? `全市場上市櫃 ${off.total_stocks} 檔｜RS 核心追蹤 ${md.universe_count} 檔` : `RS 核心追蹤 ${md.universe_count} 檔領袖股＋GICS 11 板塊 ETF`}</span>
+          <span class="section-desc">${isTW && off.total_stocks ? `上市櫃全市場 ${off.total_stocks} 檔｜RS 活躍母體 ${md.universe_count} 檔（${md.sectors.length} 板塊）` : `S&P 1500 全市場 ${md.universe_count} 檔｜GICS 11 板塊 ETF`}</span>
         </div>
         <div class="overview-4grid">
           <div class="stat-card">
             <div class="stat-label-row">
               <span>市場上漲比例</span>
               ${isTW && off.adv_pct != null
-                ? `<span class="stat-delta subtext num">核心 ${advPctCore}%</span>`
+                ? `<span class="stat-delta subtext num">活躍 ${advPctCore}%</span>`
                 : `<span class="stat-delta ${advDelta >= 0 ? "pos" : "neg"} num">${advDelta >= 0 ? "+" : ""}${advDelta}%</span>`}
             </div>
             <div class="stat-main-row">
@@ -706,8 +745,8 @@
               ${window.MRCharts.sparklineSVG(advSpark, advDelta >= 0 ? "var(--pos)" : "var(--neg)")}
             </div>
             <div class="stat-foot">
-              <span>${isTW && off.total_stocks ? "TWSE+TPEx 全市場" : "核心追蹤母體"}</span>
-              <span>近 20 日趨勢 (核心)</span>
+              <span>${isTW && off.total_stocks ? "TWSE+TPEx 全市場" : `S&P 1500 (${md.universe_count} 檔)`}</span>
+              <span>近 20 日趨勢</span>
             </div>
           </div>
 
@@ -722,7 +761,7 @@
             </div>
             <div class="stat-foot">
               <span>短線動能參與度</span>
-              <span>核心 ${md.universe_count} 檔</span>
+              <span>全市場 ${md.universe_count} 檔</span>
             </div>
           </div>
 
@@ -751,7 +790,7 @@
               ${window.MRCharts.sparklineSVG(adSpark, "var(--accent)")}
             </div>
             <div class="stat-foot">
-              <span>${isTW && off.total_stocks ? `全市場 ${off.total_stocks} 檔` : `核心 ${md.universe_count} 檔`}</span>
+              <span>${isTW && off.total_stocks ? `全市場 ${off.total_stocks} 檔` : `S&P 1500 (${md.universe_count} 檔)`}</span>
               <span>52W 新高 ${lastB.nh52 || 0}</span>
             </div>
           </div>
@@ -1087,8 +1126,9 @@
       if (STATE.rsSub !== "ALL" && s.sub_industry !== STATE.rsSub) return false;
       if (STATE.rsTheme !== "ALL" && !(s.themes || []).includes(STATE.rsTheme)) return false;
       if (s.rs < STATE.rsFloor) return false;
+      if (STATE.rsOnly1h && !s.has_1h) return false;
       if (STATE.rsWatchlistOnly && !STATE.watchlist.has(watchKey(STATE.market, s.code))) return false;
-      if (q && !s.code.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !s.sub_industry.toLowerCase().includes(q)) return false;
+      if (q && !s.code.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !(s.sub_industry || "").toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -1131,7 +1171,7 @@
         <div class="wall-toolbar-row">
           <div class="ctrl-row">
             <select id="rsSectorSel">
-              <option value="ALL">全部板塊</option>
+              <option value="ALL">全部板塊 (${sectors.length})</option>
               ${sectors.map((s) => `<option value="${esc(s)}" ${STATE.rsSector === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
             </select>
             <select id="rsSubSel">
@@ -1145,6 +1185,7 @@
             <div class="segmented">
               ${[0, 70, 80, 90].map((v) => `<button class="seg-btn ${STATE.rsFloor === v ? "active" : ""}" data-rsfloor="${v}">${v === 0 ? "全部" : "RS≥" + v}</button>`).join("")}
             </div>
+            <button class="btn sm ${STATE.rsOnly1h ? "primary" : ""}" id="rsOnly1hBtn" title="僅顯示已預先收錄 1H 雙週期之領袖股">僅含 1H</button>
           </div>
           <div class="ctrl-row">
             <select id="rsSortSel">
@@ -1204,14 +1245,15 @@
       <div id="rsContent"></div>`;
 
     // Bind filter events
-    root.querySelectorAll("[data-rsmode]").forEach((b) => b.addEventListener("click", () => { STATE.rsMode = b.dataset.rsmode; render(); }));
-    root.querySelectorAll("[data-rsfloor]").forEach((b) => b.addEventListener("click", () => { STATE.rsFloor = Number(b.dataset.rsfloor); STATE.rsWallLimit = 16; render(); }));
-    document.getElementById("rsSectorSel").addEventListener("change", (e) => { STATE.rsSector = e.target.value; STATE.rsSub = "ALL"; STATE.rsWallLimit = 16; render(); });
-    document.getElementById("rsSubSel").addEventListener("change", (e) => { STATE.rsSub = e.target.value; STATE.rsWallLimit = 16; render(); });
-    document.getElementById("rsThemeSel").addEventListener("change", (e) => { STATE.rsTheme = e.target.value; STATE.rsWallLimit = 16; render(); });
-    document.getElementById("rsSortSel").addEventListener("change", (e) => { STATE.rsSort = e.target.value; render(); });
-    document.getElementById("rsSearchInput").addEventListener("input", (e) => { STATE.rsSearch = e.target.value; render(); });
-    document.getElementById("rsWatchBtn").addEventListener("click", () => { STATE.rsWatchlistOnly = !STATE.rsWatchlistOnly; render(); });
+    root.querySelectorAll("[data-rsmode]").forEach((b) => b.addEventListener("click", () => { STATE.rsMode = b.dataset.rsmode; STATE.rsTablePage = 1; render(); }));
+    root.querySelectorAll("[data-rsfloor]").forEach((b) => b.addEventListener("click", () => { STATE.rsFloor = Number(b.dataset.rsfloor); STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); }));
+    document.getElementById("rsOnly1hBtn").addEventListener("click", () => { STATE.rsOnly1h = !STATE.rsOnly1h; STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsSectorSel").addEventListener("change", (e) => { STATE.rsSector = e.target.value; STATE.rsSub = "ALL"; STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsSubSel").addEventListener("change", (e) => { STATE.rsSub = e.target.value; STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsThemeSel").addEventListener("change", (e) => { STATE.rsTheme = e.target.value; STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsSortSel").addEventListener("change", (e) => { STATE.rsSort = e.target.value; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsSearchInput").addEventListener("input", (e) => { STATE.rsSearch = e.target.value; STATE.rsTablePage = 1; render(); });
+    document.getElementById("rsWatchBtn").addEventListener("click", () => { STATE.rsWatchlistOnly = !STATE.rsWatchlistOnly; STATE.rsTablePage = 1; render(); });
     document.getElementById("exportTvBtn").addEventListener("click", () => exportTradingViewWatchlist(list, `${STATE.market}_rs${STATE.rsFloor}`));
 
     // Quick Chart Wall Controls (RS Scanner V2 parity, auto-persisted)
@@ -1260,7 +1302,12 @@
         render();
       });
     } else {
-      content.innerHTML = renderRSTableHTML(list, STATE.market);
+      const totalPages = Math.max(1, Math.ceil(list.length / STATE.rsTablePerPage));
+      STATE.rsTablePage = Math.max(1, Math.min(totalPages, STATE.rsTablePage));
+      const pStart = (STATE.rsTablePage - 1) * STATE.rsTablePerPage;
+      const pageSlice = list.slice(pStart, pStart + STATE.rsTablePerPage);
+
+      content.innerHTML = renderRSTableHTML(pageSlice, STATE.market, STATE.rsTablePage, totalPages, list.length);
       content.querySelectorAll("[data-star]").forEach((btn) =>
         btn.addEventListener("click", (e) => { e.stopPropagation(); toggleWatch(STATE.market, btn.dataset.star); render(); })
       );
@@ -1270,6 +1317,8 @@
           if (idx >= 0) openLightbox(list, idx, null, STATE.market);
         })
       );
+      content.querySelector("#tbPrevBtn")?.addEventListener("click", () => { STATE.rsTablePage = Math.max(1, STATE.rsTablePage - 1); render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+      content.querySelector("#tbNextBtn")?.addEventListener("click", () => { STATE.rsTablePage = Math.min(totalPages, STATE.rsTablePage + 1); render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     }
   }
 
@@ -1361,24 +1410,25 @@
       })
     );
 
-    // Lazy observe cards & batch-render via RAF once charts JSON is ready
+    // Lazy observe cards & load ONLY the needed chart shard (top.json or s{0..15}.json)
     const drawCard = (card) => {
       if (card.dataset.drawn === "1") return;
       card.dataset.drawn = "1";
       const code = card.dataset.cardCode;
       const stock = stocks.find((x) => x.code === code);
       if (!stock) return;
-      ensureCharts(market).then((bundle) => {
-        if (!document.body.contains(card)) return;
-        const rawChart = bundle[code];
-        card.querySelectorAll("canvas.kline-canvas").forEach((canvas) => {
-          enqueueCanvasDraw(() => {
-            if (!document.body.contains(canvas)) return;
-            window.MRCharts.bindCanvasInteractions(canvas);
-            window.MRCharts.drawKlineChart(canvas, rawChart, stock, canvas.dataset.tf, market, PREFS, -1);
+      getChartForStock(market, stock)
+        .then((rawChart) => {
+          if (!document.body.contains(card)) return;
+          card.querySelectorAll("canvas.kline-canvas").forEach((canvas) => {
+            enqueueCanvasDraw(() => {
+              if (!document.body.contains(canvas)) return;
+              window.MRCharts.bindCanvasInteractions(canvas);
+              window.MRCharts.drawKlineChart(canvas, rawChart, stock, canvas.dataset.tf, market, PREFS, -1);
+            });
           });
-        });
-      });
+        })
+        .catch(() => {});
     };
 
     chartObserver = new IntersectionObserver(
@@ -1395,7 +1445,7 @@
     container.querySelectorAll(".rs-card").forEach((card) => chartObserver.observe(card));
   }
 
-  function renderRSTableHTML(list, market) {
+  function renderRSTableHTML(list, market, page = 1, totalPages = 1, totalCount = list.length) {
     const rows = list
       .map((s) => {
         const starred = STATE.watchlist.has(watchKey(market, s.code));
@@ -1420,6 +1470,15 @@
       })
       .join("");
 
+    const pager = totalPages > 1
+      ? `<div class="panel-head" style="border-top:1px solid var(--border);border-bottom:none">
+           <span class="subtext">共 ${totalCount} 檔｜第 ${page} / ${totalPages} 頁（每頁 ${STATE.rsTablePerPage} 檔）</span>
+           <div class="ctrl-row">
+             <button class="btn sm" id="tbPrevBtn" ${page <= 1 ? "disabled" : ""}>◀ 上一頁</button>
+             <button class="btn sm" id="tbNextBtn" ${page >= totalPages ? "disabled" : ""}>下一頁 ▶</button>
+           </div>
+         </div>` : "";
+
     return `<div class="panel"><div class="table-wrap"><table class="fin-table">
       <thead><tr>
         <th class="center">★</th><th class="center">#</th><th class="left">代號</th><th class="left">名稱</th>
@@ -1427,7 +1486,7 @@
         <th>收盤價</th><th>1D</th><th>5D</th><th>20D</th><th>成交額</th><th>RVOL</th><th>距52W高</th><th class="center">TradingView</th>
       </tr></thead>
       <tbody>${rows || `<tr><td colspan="16" class="center muted" style="padding:24px">無符合條件的標的</td></tr>`}</tbody>
-    </table></div></div>`;
+    </table></div>${pager}</div>`;
   }
 
   // =========================================================================
@@ -1449,7 +1508,7 @@
       <span class="mono" style="font-size:20px">${esc(st.code)}</span>
       <span>${esc(st.name)}</span>
       ${rsBadge(st.rs, true)}
-      <span class="tag">${esc(st.sector)} · ${esc(st.sub_industry)}</span>
+      <span class="tag">${esc(st.sector)}${st.sub_industry ? " · " + esc(st.sub_industry) : ""}</span>
       <span class="num">${st.price.toFixed(2)} (${fmtPct(st.ret_1d)})</span>
       <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
 
@@ -1461,6 +1520,7 @@
       <div class="${isSingle ? "chart-grid-1" : "chart-grid-2"}">
         ${tfs.map((tf) => `
           <div class="lightbox-chart-box ${isSingle ? "single-view" : ""} ${creamCls}">
+            <div class="chart-skeleton">載入 ${esc(st.code)} ${tf.toUpperCase()}...</div>
             <canvas class="kline-canvas" data-lb-tf="${tf}"></canvas>
           </div>`).join("")}
       </div>
@@ -1469,8 +1529,7 @@
         RVOL ${st.rvol.toFixed(2)}x ｜ 距 52W 高 ${st.dist_52w.toFixed(1)}% ｜ 時區：${window.MRCharts.tzShortLabel(PREFS.timezone, market)}（滾輪縮放、拖曳平移、鍵盤 ← / → 換股）
       </div>`;
 
-    const bundle = await ensureCharts(market);
-    const rawChart = bundle[st.code];
+    const rawChart = await getChartForStock(market, st);
     requestAnimationFrame(() => {
       document.querySelectorAll("#lightboxBody canvas.kline-canvas").forEach((c) => {
         window.MRCharts.bindCanvasInteractions(c);
@@ -1875,9 +1934,11 @@
           STATE.rsSector = "ALL";
           STATE.rsSub = "ALL";
           STATE.rsTheme = "ALL";
+          STATE.rsTablePage = 1;
           STATE.migInitializedFor = null;
           STATE.replayIdx = -1;
           if (STATE.view === "overview") STATE.view = "rotation";
+          ensureTopCharts(m).catch(() => {});
         }
         render();
       })

@@ -564,6 +564,10 @@ select, input[type="text"], input[type="search"], input[type="number"] {
   font-family: inherit;
   font-size: 13.5px;
 }
+select {
+  max-width: 215px;
+  text-overflow: ellipsis;
+}
 select:focus, input:focus {
   outline: none;
   border-color: var(--accent);
