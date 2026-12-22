@@ -1,0 +1,49 @@
+name: Historical Backfill & Repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "Target market to backfill"
+        type: choice
+        options:
+          - all
+          - tw
+          - us
+          - global
+        default: all
+      backfill_days:
+        description: "Number of trading days to compute snapshots for"
+        type: string
+        default: "90"
+      force_full:
+        description: "Force full history re-download (split/dividend reset)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run backfill pipeline
+        run: |
+          FORCE=""
+          if [ "${{ inputs.force_full }}" = "true" ]; then FORCE="--force-full"; fi
+          python3 -m etl.run_pipeline --market "${{ inputs.market }}" --backfill-days "${{ inputs.backfill_days }}" $FORCE
+      - name: Commit backfilled snapshots
+        run: |
+          git config user.name "market-radar-bot"
+          git config user.email "market-radar-bot@users.noreply.github.com"
+          git add site/data/
+          if ! git diff --cached --quiet; then
+            git commit -m "data(backfill): ${{ inputs.market }} (${{ inputs.backfill_days }}d)"
+            git push
+          fi

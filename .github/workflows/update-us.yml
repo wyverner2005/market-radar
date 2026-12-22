@@ -1,0 +1,79 @@
+name: Update US & Global Markets (Autonomous Post-Close, DST-Aware)
+
+on:
+  schedule:
+    # Mon-Fri 21:30 UTC (17:30 EDT / 16:30 EST) & 22:30 UTC (17:30 EST)
+    # Python --respect-schedule uses America/New_York tzinfo to handle EDT/EST automatically.
+    - cron: "30 21 * * 1-5"
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: "Force full 15-month history refresh"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-radar-data-update
+  cancel-in-progress: false
+
+jobs:
+  update-us-global:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore incremental SQLite cache
+        uses: actions/cache@v4
+        with:
+          path: data/market_radar.sqlite3
+          key: market-radar-sqlite-us-${{ github.run_id }}
+          restore-keys: |
+            market-radar-sqlite-us-
+            market-radar-sqlite-
+
+      - name: Run autonomous US + Global ETL (Zero LLM)
+        run: |
+          FLAGS="--respect-schedule"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            FLAGS=""
+            if [ "${{ inputs.force_full }}" = "true" ]; then
+              FLAGS="--force-full"
+            fi
+          fi
+          python3 -m etl.run_pipeline --market us --backfill-days 60 $FLAGS
+          python3 -m etl.run_pipeline --market global
+
+      - name: Verify data integrity
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          m = json.load(open("site/data/manifest.json", encoding="utf-8"))
+          us = m.get("markets", {}).get("us", {})
+          print("US Integrity:", json.dumps(us, ensure_ascii=False, indent=2))
+          if us.get("integrity_status") == "FAIL":
+              sys.exit(1)
+          EOF
+
+      - name: Commit updated static snapshots
+        run: |
+          git config user.name "market-radar-bot"
+          git config user.email "market-radar-bot@users.noreply.github.com"
+          git add site/data/
+          if ! git diff --cached --quiet; then
+            AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["us"]["as_of_date"])')
+            git commit -m "data(us+global): autonomous snapshot ${AS_OF}"
+            git push
+          else
+            echo "No snapshot changes to commit."
+          fi
