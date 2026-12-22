@@ -70,13 +70,30 @@ def _should_run_market_now(market: str) -> tuple[bool, str]:
     return True, "Global cross-asset update"
 
 
+def _cutoff_completed_date(market: str) -> str | None:
+    """Return latest allowed completed trading date (prevents partial intraday daily bars)."""
+    now_utc = datetime.now(timezone.utc)
+    if market == "us":
+        ny_now = now_utc.astimezone(ZoneInfo("America/New_York"))
+        # Before 16:05 ET on a weekday, today's US daily bar is still intraday/incomplete
+        if ny_now.weekday() < 5 and (ny_now.hour < 16 or (ny_now.hour == 16 and ny_now.minute < 5)):
+            return ny_now.strftime("%Y-%m-%d")  # exclude this date
+    elif market == "tw":
+        tw_now = now_utc.astimezone(ZoneInfo("Asia/Taipei"))
+        if tw_now.weekday() < 5 and (tw_now.hour < 13 or (tw_now.hour == 13 and tw_now.minute < 35)):
+            return tw_now.strftime("%Y-%m-%d")
+    return None
+
+
 def _sync_yahoo_symbols_incremental(
     conn: sqlite3.Connection,
     symbols: list[str],
     force_full: bool = False,
     full_range: str = "2y",
+    market: str = "global",
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
     """Incremental Yahoo Finance daily bar sync with automatic split/dividend full-refetch."""
+    exclude_date = _cutoff_completed_date(market)
     range_map: dict[str, str] = {}
     for sym in symbols:
         last_d = None if force_full else get_latest_bar_date(conn, sym)
@@ -85,6 +102,8 @@ def _sync_yahoo_symbols_incremental(
     fetched, errs = fetch_yahoo_batch(symbols, interval="1d", range_map=range_map, default_range=full_range)
     adj_refetch: list[str] = []
     for sym, bars in fetched.items():
+        if exclude_date:
+            bars = [b for b in bars if b["trade_date"] < exclude_date]
         if range_map[sym] == "1mo" and detect_adj_jump(conn, sym, bars):
             adj_refetch.append(sym)
         else:
@@ -93,6 +112,8 @@ def _sync_yahoo_symbols_incremental(
     if adj_refetch:
         refetched, ref_errs = fetch_yahoo_batch(adj_refetch, interval="1d", default_range=full_range)
         for sym, bars in refetched.items():
+            if exclude_date:
+                bars = [b for b in bars if b["trade_date"] < exclude_date]
             conn.execute("DELETE FROM ohlcv_daily WHERE symbol = ?", (sym,))
             upsert_daily_bars(conn, sym, bars)
         errs.update(ref_errs)
@@ -102,13 +123,22 @@ def _sync_yahoo_symbols_incremental(
     # Read full sorted history from SQLite cache for point-in-time analytics
     bars_by_sym: dict[str, list[dict[str, Any]]] = {}
     for sym in symbols:
-        rows = conn.execute(
-            """
-            SELECT trade_date, open, high, low, close, adj_close, volume, turnover
-            FROM ohlcv_daily WHERE symbol = ? ORDER BY trade_date ASC
-            """,
-            (sym,),
-        ).fetchall()
+        if exclude_date:
+            rows = conn.execute(
+                """
+                SELECT trade_date, open, high, low, close, adj_close, volume, turnover
+                FROM ohlcv_daily WHERE symbol = ? AND trade_date < ? ORDER BY trade_date ASC
+                """,
+                (sym, exclude_date),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT trade_date, open, high, low, close, adj_close, volume, turnover
+                FROM ohlcv_daily WHERE symbol = ? ORDER BY trade_date ASC
+                """,
+                (sym,),
+            ).fetchall()
         if rows:
             bars_by_sym[sym] = [dict(r) for r in rows]
 
@@ -120,11 +150,11 @@ def _sync_1h_charts(
     conn: sqlite3.Connection,
     symbols: list[str],
 ) -> dict[str, list[list[Any]]]:
-    """Fetch & cache 1H OHLCV bars (last ~65 trading hours) for dual-timeframe Chart Wall."""
-    fetched, _ = fetch_yahoo_batch(symbols, interval="60m", default_range="1mo", max_workers=12)
+    """Fetch & cache 1H OHLCV bars (last 180 hours from 3mo) for full MA60 & 4H aggregation."""
+    fetched, _ = fetch_yahoo_batch(symbols, interval="60m", default_range="3mo", max_workers=4)
     out: dict[str, list[list[Any]]] = {}
     for sym, bars in fetched.items():
-        trimmed = bars[-72:]
+        trimmed = bars[-180:]
         upsert_1h_bars(conn, sym, trimmed)
         out[sym] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in trimmed]
     conn.commit()
@@ -135,7 +165,7 @@ def _sync_1h_charts(
             row = conn.execute("SELECT bars_json FROM ohlcv_1h_cache WHERE symbol = ?", (sym,)).fetchone()
             if row:
                 cached = json.loads(row["bars_json"])
-                out[sym] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in cached[-72:]]
+                out[sym] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in cached[-180:]]
     return out
 
 
@@ -211,7 +241,7 @@ def run_tw_pipeline(
     conn.commit()
 
     print(f"[TW] Syncing {len(symbols)} daily OHLCV series incrementally...")
-    bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, symbols, force_full=force_full)
+    bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, symbols, force_full=force_full, market="tw")
     errors.extend(yf_errs)
 
     print("[TW] Computing RS rankings, sector rotation, RRG trails, breadth & snapshots...")
@@ -303,7 +333,7 @@ def run_us_pipeline(
 
     all_symbols = sorted(set(etf_symbols + stock_symbols))
     print(f"[US] Syncing {len(all_symbols)} daily OHLCV series incrementally...")
-    bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, all_symbols, force_full=force_full)
+    bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, all_symbols, force_full=force_full, market="us")
     errors.extend(yf_errs)
 
     print("[US] Computing GICS 11 sector rotation, RS rankings, RRG trails, breadth & snapshots...")

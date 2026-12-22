@@ -3,60 +3,80 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Market Radar V1.0｜傳統金融市場強弱與資金輪動觀測系統</title>
-  <meta name="description" content="Market Radar V1.0 — 自主運作、零日常 LLM 消耗之傳統金融台美股板塊輪動、次產業觀測、個股 RS 雙週期圖牆、市場廣度與歷史回放平台。">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cline x1='12' y1='12' x2='18.5' y2='5.5'/%3E%3C/svg%3E">
+  <title>Market Radar｜台美股板塊輪動與相對強度觀測</title>
+  <meta name="description" content="Market Radar — 專注台美股傳統金融市場的板塊輪動、次產業動能、RS 相對強度與雙週期 K 線觀測平台。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2360A5FA' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cline x1='12' y1='12' x2='18.5' y2='5.5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <circle cx="12" cy="12" r="9"/>
-          <circle cx="12" cy="12" r="4"/>
-          <line x1="12" y1="12" x2="18.5" y2="5.5"/>
-        </svg>
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="9"/>
+            <circle cx="12" cy="12" r="4"/>
+            <line x1="12" y1="12" x2="18.5" y2="5.5"/>
+          </svg>
+        </div>
+        <span class="brand-title">Market Radar</span>
       </div>
-      <span>MARKET RADAR</span>
-      <span class="brand-sub">V1.0 · TRADFI</span>
-    </div>
 
-    <nav class="nav-tabs" id="navTabs" aria-label="主要功能頁">
-      <button class="nav-btn active" data-view="rotation">板塊輪動</button>
-      <button class="nav-btn" data-view="rs">RS 排名與圖牆</button>
-      <button class="nav-btn" data-view="industry">次產業觀測</button>
-      <button class="nav-btn" data-view="breadth">市場廣度</button>
-      <button class="nav-btn" data-view="overview">全球總覽</button>
-      <button class="nav-btn" data-view="replay">歷史回放</button>
-    </nav>
+      <nav class="nav-tabs" id="navTabs" aria-label="主要導覽">
+        <button class="nav-btn active" data-view="rotation">市場與板塊</button>
+        <button class="nav-btn" data-view="rs">RS 圖牆</button>
+        <button class="nav-btn" data-view="industry">次產業</button>
+        <button class="nav-btn" data-view="breadth">市場廣度</button>
+        <button class="nav-btn" data-view="overview">全球總覽</button>
+        <button class="nav-btn" data-view="replay">歷史回放</button>
+      </nav>
 
-    <div class="topbar-right">
-      <div class="segmented" id="marketSwitch" role="group" aria-label="市場切換">
-        <button class="seg-btn active" data-market="tw">Taiwan</button>
-        <button class="seg-btn" data-market="us">United States</button>
-        <button class="seg-btn" data-market="global">Global</button>
+      <div class="topbar-right">
+        <div class="segmented" id="marketSwitch" role="group" aria-label="市場切換">
+          <button class="seg-btn active" data-market="tw">台股 TW</button>
+          <button class="seg-btn" data-market="us">美股 US</button>
+          <button class="seg-btn" data-market="global">全球</button>
+        </div>
+        <button class="icon-btn" id="chartSettingsBtn" title="圖牆版面、時間週期、時區與均線設定">⚙ 圖表設定</button>
+        <button class="icon-btn" id="healthBtn" title="資料日期、完整性與系統說明">
+          <span class="dot pass" id="healthDot"></span>
+          <span class="mono" id="healthText">更新狀態</span>
+        </button>
+        <button class="icon-btn" id="themeBtn" title="切換網頁深色／淺色模式">淺色</button>
       </div>
-      <button class="health-pill" id="healthBtn" title="檢視資料完整性與更新狀態">
-        <span class="dot pass" id="healthDot"></span>
-        <span class="mono" id="healthText">載入中...</span>
-      </button>
-      <button class="icon-btn" id="themeBtn" title="切換深色／淺色模式">淺色</button>
     </div>
   </header>
 
   <main class="main" id="appRoot">
     <div class="panel">
-      <div class="panel-body muted">正在載入實際市場行情與歷史快照資料...</div>
+      <div class="panel-body muted">正在載入市場行情資料...</div>
     </div>
   </main>
 
-  <!-- Expanded Chart / Integrity Modal -->
+  <!-- Chart Lightbox (RS Scanner V2 style: dual or single view + keyboard arrows) -->
+  <div class="modal-backdrop" id="lightboxBackdrop">
+    <div class="lightbox-card" id="lightboxCard">
+      <div class="modal-head">
+        <div class="lightbox-title-wrap" id="lightboxTitle">K線放大檢視</div>
+        <div class="ctrl-row">
+          <button class="btn" id="lbPrevBtn" title="上一檔 (←)">← 上一檔</button>
+          <button class="btn" id="lbNextBtn" title="下一檔 (→)">下一檔 →</button>
+          <button class="btn" id="lbCloseBtn" title="關閉 (Esc)">✕ 關閉</button>
+        </div>
+      </div>
+      <div class="modal-body" id="lightboxBody"></div>
+    </div>
+  </div>
+
+  <!-- General Modal (Settings / Integrity Info / Custom Group) -->
   <div class="modal-backdrop" id="modalBackdrop">
     <div class="modal-card" id="modalCard">
       <div class="modal-head">
-        <div class="panel-title" id="modalTitle">檢視詳情</div>
-        <button class="btn" id="modalClose">關閉 ✕</button>
+        <div class="modal-title" id="modalTitle">設定與資訊</div>
+        <button class="btn" id="modalClose">✕ 關閉</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
     </div>

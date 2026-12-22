@@ -569,12 +569,16 @@ def build_market_analytics(
         if not hist:
             continue
         curr = hist[-1]
+        h1 = hist[-2] if len(hist) >= 2 else hist[0]
         h5 = hist[-6] if len(hist) >= 6 else hist[0]
         h20 = hist[-21] if len(hist) >= 21 else hist[0]
+        t_delta_1d = round(curr["turnover_share"] - h1["turnover_share"], 2)
         t_delta_5d = round(curr["turnover_share"] - h5["turnover_share"], 2)
         t_delta_20d = round(curr["turnover_share"] - h20["turnover_share"], 2)
+        rs_delta_1d = round(curr["avg_rs"] - h1["avg_rs"], 1)
         rs_delta_5d = round(curr["avg_rs"] - h5["avg_rs"], 1)
         rs_delta_20d = round(curr["avg_rs"] - h20["avg_rs"], 1)
+        rank_delta_1d = h1["rank"] - curr["rank"]
         rank_delta_5d = h5["rank"] - curr["rank"]
         rank_delta_20d = h20["rank"] - curr["rank"]
 
@@ -608,12 +612,14 @@ def build_market_analytics(
             "name": sec,
             "etf": etf_sym or "",
             "rank": curr["rank"],
+            "rank_delta_1d": rank_delta_1d,
             "rank_delta_5d": rank_delta_5d,
             "rank_delta_20d": rank_delta_20d,
             "migration_state": mig_state,
             "count": curr["count"],
             "avg_rs": curr["avg_rs"],
             "median_rs": curr["median_rs"],
+            "rs_delta_1d": rs_delta_1d,
             "rs_delta_5d": rs_delta_5d,
             "rs_delta_20d": rs_delta_20d,
             "ret_1d": curr["ret_1d"],
@@ -626,6 +632,7 @@ def build_market_analytics(
             "ret_60d_eq": curr["ret_60d_eq"],
             "cap_eq_spread_20d": curr["cap_eq_spread_20d"],
             "turnover_share": curr["turnover_share"],
+            "turnover_delta_1d": t_delta_1d,
             "turnover_delta_5d": t_delta_5d,
             "turnover_delta_20d": t_delta_20d,
             "crowding_pct": crowding_pct,
@@ -709,11 +716,20 @@ def build_market_analytics(
         )
         sec_info = sector_strength_map.get(meta["sector"], {})
 
-        # Compact 1D bars (last 90 trading days) for crisp dual-timeframe Chart Wall
-        bars_1d = [
-            [b["trade_date"], round(b["open"], 2), round(b["high"], 2), round(b["low"], 2), round(b["close"], 2), round(b["volume"], 0)]
-            for b in ss["bars"][-90:]
-        ]
+        # Split/dividend-adjusted 1D bars (last 260 trading days) for smooth MA30/45/60, MA200 & 1W aggregation
+        bars_1d = []
+        for b in ss["bars"][-260:]:
+            raw_c = b["close"] or 0.0
+            adj_c = b["adj_close"] if b.get("adj_close") else raw_c
+            ratio = (adj_c / raw_c) if raw_c > 0 else 1.0
+            bars_1d.append([
+                b["trade_date"],
+                round(b["open"] * ratio, 2),
+                round(b["high"] * ratio, 2),
+                round(b["low"] * ratio, 2),
+                round(adj_c, 2),
+                round(b["volume"], 0),
+            ])
 
         qdict = q_by_latest.get(code, {})
         stocks_list.append(
