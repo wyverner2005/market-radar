@@ -481,7 +481,7 @@ window.MRCharts = (function () {
     const volMA = volMAAll.slice(startIdx, endIdx);
     const spikeFlags = spikeFlagsAll.slice(startIdx, endIdx);
 
-    const padTop = 26;
+    const padTop = width < 760 ? 46 : 26;
     const padBottom = 22;
     const padLeft = 8;
     const padRight = 62;
@@ -704,23 +704,41 @@ window.MRCharts = (function () {
       .map((p, i) => (p && maVis[i] && maVis[i][activeIdx] != null ? `${maCfg.type}${p}:${formatPrice(maVis[i][activeIdx])}` : ""))
       .filter(Boolean)
       .join(" ");
-    const volText = `額:${formatVolume(ac.quoteVolume, market)}`;
-    const headTxt = `${tf.toUpperCase()} ${timeStr}  O:${formatPrice(ac.open)} H:${formatPrice(ac.high)} L:${formatPrice(ac.low)} C:${formatPrice(ac.close)}  ${volText}  ${maSummary}`;
-    ctx.fillText(headTxt, padLeft + 2, 13);
+    // Match RS Scanner's gold turnover capsule; leave a separate row on narrow charts.
     const activeSpike = spikeFlags[activeIdx];
-    if (prefs.showSuddenVol !== false && activeSpike.level > 0) {
-      const spikeText = `⚡${activeSpike.ratio.toFixed(1)}x`;
-      const badgeW = ctx.measureText(spikeText).width + 12;
-      const badgeX = width - padRight - badgeW - 2;
-      const spikeColor = activeSpike.level === 2 ? palette.spike2 : palette.spike1;
-      ctx.fillStyle = palette.bg;
-      ctx.fillRect(badgeX - 3, 2, badgeW + 3, 22);
-      ctx.strokeStyle = spikeColor;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(badgeX, 4, badgeW, 18);
-      ctx.fillStyle = spikeColor;
-      ctx.fillText(spikeText, badgeX + 6, 13);
-    }
+    const isSpike = prefs.showSuddenVol !== false && activeSpike.level > 0;
+    const volText = `額 ${formatVolume(ac.quoteVolume, market)}`;
+    const volMaVal = volMA[activeIdx];
+    const volMaText = prefs.showVolMA !== false && volMaVal != null
+      ? ` MA${volMAPeriod}:${formatVolume(volMaVal, market)}` : "";
+    const spikeText = isSpike ? ` ⚡${activeSpike.ratio.toFixed(1)}x` : "";
+    const prefix = `${tf.toUpperCase()} ${timeStr}  O:${formatPrice(ac.open)} H:${formatPrice(ac.high)} L:${formatPrice(ac.low)} C:${formatPrice(ac.close)}  ${maSummary}`;
+    const twoRows = padTop > 26;
+    const prefixW = ctx.measureText(prefix).width;
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    let volLabel = volText + volMaText + spikeText;
+    if (ctx.measureText(volLabel).width + 10 > plotW) volLabel = volText + spikeText;
+    const volW = Math.min(plotW, ctx.measureText(volLabel).width + 10);
+    const volX = twoRows ? padLeft + 2 : Math.max(padLeft, Math.min(padLeft + 2 + prefixW + 4, width - padRight - volW - 2));
+    const volY = twoRows ? 25 : 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padLeft, 0, twoRows ? plotW : Math.max(0, volX - padLeft - 3), 24);
+    ctx.clip();
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = palette.legendText;
+    ctx.fillText(prefix, padLeft + 2, 13);
+    ctx.restore();
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = isCream ? 'rgba(217, 173, 88, 0.32)' : 'rgba(217, 173, 88, 0.24)';
+    ctx.strokeStyle = isCream ? '#b45309' : '#D9AD58';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(volX, volY, volW, 18, 4);
+    else ctx.rect(volX, volY, volW, 18);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isSpike ? (isCream ? '#b91c1c' : '#fca5a5') : (isCream ? '#7c2d12' : '#fde68a');
+    ctx.fillText(volLabel, volX + 5, volY + 9);
     ctx.restore();
   }
 
