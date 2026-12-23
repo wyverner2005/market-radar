@@ -28,6 +28,9 @@
     maVisible: [true, true, true],
     showVolume: true,
     showVolMA: true,
+    showSuddenVol: true,
+    mult1: 2.5,
+    mult2: 5.0,
     visibleBars: 96,        // Verbatim RS Scanner V2 VISIBLE_CANDLES = 96
     pageTheme: "dark",      // dark | light
     lastMarket: "tw",       // tw | us
@@ -36,9 +39,14 @@
   function loadPrefs() {
     try {
       const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+      const validMults = Number.isFinite(saved.mult1) && Number.isFinite(saved.mult2)
+        && saved.mult1 >= 1.1 && saved.mult1 <= 20 && saved.mult2 >= 1.5 && saved.mult2 <= 50 && saved.mult2 > saved.mult1;
       return {
         ...DEFAULT_PREFS,
         ...saved,
+        showSuddenVol: saved.showSuddenVol !== false,
+        mult1: validMults ? saved.mult1 : DEFAULT_PREFS.mult1,
+        mult2: validMults ? saved.mult2 : DEFAULT_PREFS.mult2,
         maPeriods: Array.isArray(saved.maPeriods) && saved.maPeriods.length === 3 ? saved.maPeriods : [...DEFAULT_PREFS.maPeriods],
         maVisible: Array.isArray(saved.maVisible) && saved.maVisible.length === 3 ? saved.maVisible : [...DEFAULT_PREFS.maVisible],
       };
@@ -80,6 +88,7 @@
 
     // RS Ranking controls
     rsMode: "wall",
+    sectorWallOrigin: null,
     rsSector: "ALL",
     rsSub: "ALL",
     rsTheme: "ALL",
@@ -316,6 +325,14 @@
   }
 
   function jumpToSectorWall(sectorName) {
+    if (STATE.view !== "rs") {
+      STATE.sectorWallOrigin = {
+        view: STATE.view,
+        market: STATE.market,
+        scrollY: window.scrollY,
+        filters: Object.fromEntries(["rsSector", "rsSub", "rsTheme", "rsMode", "rsWallLimit", "rsTablePage"].map(key => [key, STATE[key]])),
+      };
+    }
     STATE.rsSector = sectorName;
     STATE.rsSub = "ALL";
     STATE.rsTheme = "ALL";
@@ -324,6 +341,24 @@
     STATE.view = "rs";
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function returnFromSectorWall() {
+    const origin = STATE.sectorWallOrigin;
+    STATE.sectorWallOrigin = null;
+    if (origin && origin.market === STATE.market) {
+      Object.assign(STATE, origin.filters);
+      STATE.view = origin.view;
+      await render();
+      window.scrollTo({ top: origin.scrollY, behavior: "instant" });
+    } else {
+      STATE.rsSector = "ALL";
+      STATE.rsSub = "ALL";
+      STATE.rsWallLimit = 16;
+      STATE.rsTablePage = 1;
+      await render();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   }
 
   // =========================================================================
@@ -453,6 +488,12 @@
           <div class="setting-label">成交量與操作說明</div>
           <label class="setting-check"><span>顯示底部成交量柱狀圖</span><input type="checkbox" id="setShowVol" ${PREFS.showVolume ? "checked" : ""}/></label>
           <label class="setting-check"><span>顯示成交量均線 (Vol MA)</span><input type="checkbox" id="setShowVolMA" ${PREFS.showVolMA ? "checked" : ""}/></label>
+          <label class="setting-check"><span>啟用突兀量 K 棒標記</span><input type="checkbox" id="setShowSuddenVol" ${PREFS.showSuddenVol ? "checked" : ""}/></label>
+          <div class="ctrl-row" style="gap:12px">
+            <label style="flex:1"><div class="subtext">突兀量 1 倍數</div><input type="number" id="setMult1" min="1.1" max="20" step="0.1" value="${PREFS.mult1}" style="width:100%"/></label>
+            <label style="flex:1"><div class="subtext">突兀量 2 倍數</div><input type="number" id="setMult2" min="1.5" max="50" step="0.5" value="${PREFS.mult2}" style="width:100%"/></label>
+          </div>
+          <div class="footnote">比照 RS 掃圖網，以本根成交量 ÷ 前一根成交量計算。第二級優先，深色為綠／淡紫，米黃為橘／紅。</div>
           <div class="footnote">
             • 雙擊任一張 K 線或點 <strong>🔍</strong> 可放大至燈箱（支援鍵盤 <code>←</code> / <code>→</code> 切股與滾輪縮放）。<br>
             • 按住滑鼠左鍵可左右拖曳歷史 K 棒；圖牆上按住 <code>Ctrl + 滾輪</code> 可調整縮放密度。<br>
@@ -483,6 +524,23 @@
     mb.querySelector("#setTimezone")?.addEventListener("change", (e) => { PREFS.timezone = e.target.value; bindRefresh(); });
     mb.querySelector("#setShowVol")?.addEventListener("change", (e) => { PREFS.showVolume = e.target.checked; bindRefresh(); });
     mb.querySelector("#setShowVolMA")?.addEventListener("change", (e) => { PREFS.showVolMA = e.target.checked; bindRefresh(); });
+    mb.querySelector("#setShowSuddenVol")?.addEventListener("change", (e) => { PREFS.showSuddenVol = e.target.checked; bindRefresh(); });
+    for (const id of ["setMult1", "setMult2"]) {
+      mb.querySelector("#" + id)?.addEventListener("change", (e) => {
+        const mult1 = Number(mb.querySelector("#setMult1").value);
+        const mult2 = Number(mb.querySelector("#setMult2").value);
+        if (mult1 >= 1.1 && mult1 <= 20 && mult2 >= 1.5 && mult2 <= 50 && mult2 > mult1) {
+          PREFS.mult1 = mult1;
+          PREFS.mult2 = mult2;
+          bindRefresh();
+        } else {
+          e.target.value = id === "setMult1" ? PREFS.mult1 : PREFS.mult2;
+          e.target.setCustomValidity("倍數須在允許範圍，且第二級大於第一級");
+          e.target.reportValidity();
+          e.target.setCustomValidity("");
+        }
+      });
+    }
     mb.querySelectorAll("[data-set-mavis]").forEach((el) => el.addEventListener("change", () => {
       PREFS.maVisible[Number(el.dataset.setMavis)] = el.checked;
       bindRefresh();
@@ -1156,7 +1214,10 @@
 
     root.innerHTML = `
       <div class="section-head">
-        <h1 class="section-title">RS 相對強度圖牆 <span class="tag">${list.length} / ${md.stocks.length} 檔</span></h1>
+        <div class="ctrl-row">
+          ${STATE.sectorWallOrigin || STATE.rsSector !== "ALL" ? `<button class="btn primary" id="returnSectorBtn">← ${STATE.sectorWallOrigin?.view === "breadth" ? "返回市場廣度" : STATE.sectorWallOrigin ? "返回市場與板塊" : "返回全部個股"}</button>` : ""}
+          <h1 class="section-title">${STATE.rsSector !== "ALL" ? esc(STATE.rsSector) + "｜" : ""}RS 相對強度圖牆 <span class="tag">${list.length} / ${md.stocks.length} 檔</span></h1>
+        </div>
         <div class="ctrl-row">
           <div class="segmented">
             <button class="seg-btn ${STATE.rsMode === "wall" ? "active" : ""}" data-rsmode="wall">圖牆模式</button>
@@ -1238,6 +1299,7 @@
             </select>
             <button class="btn" id="quickChartThemeBtn">${PREFS.chartTheme === "cream" ? "☀️ 米黃 K線" : "🌙 深色 K線"}</button>
             <button class="btn" id="quickMaBtn">${esc(maShortSummary())} ⚙</button>
+            <button class="btn" id="quickSpikeBtn" title="設定突兀量 K 棒標記及倍數">${PREFS.showSuddenVol ? `⚡ 突兀量 ${PREFS.mult1}x/${PREFS.mult2}x` : "突兀量 關閉"} ⚙</button>
           </div>
         </div>` : ""}
       </section>
@@ -1245,6 +1307,7 @@
       <div id="rsContent"></div>`;
 
     // Bind filter events
+    document.getElementById("returnSectorBtn")?.addEventListener("click", returnFromSectorWall);
     root.querySelectorAll("[data-rsmode]").forEach((b) => b.addEventListener("click", () => { STATE.rsMode = b.dataset.rsmode; STATE.rsTablePage = 1; render(); }));
     root.querySelectorAll("[data-rsfloor]").forEach((b) => b.addEventListener("click", () => { STATE.rsFloor = Number(b.dataset.rsfloor); STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); }));
     document.getElementById("rsOnly1hBtn").addEventListener("click", () => { STATE.rsOnly1h = !STATE.rsOnly1h; STATE.rsWallLimit = 16; STATE.rsTablePage = 1; render(); });
@@ -1290,6 +1353,7 @@
       window.MRCharts.redrawAllCanvases(PREFS);
     });
     document.getElementById("quickMaBtn")?.addEventListener("click", openChartSettingsModal);
+    document.getElementById("quickSpikeBtn")?.addEventListener("click", openChartSettingsModal);
 
     const content = document.getElementById("rsContent");
     if (STATE.rsMode === "wall") {
@@ -1919,11 +1983,12 @@
   // =========================================================================
   document.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll("#navTabs .nav-btn").forEach((btn) =>
-      btn.addEventListener("click", () => { stopReplay(); STATE.view = btn.dataset.view; render(); })
+      btn.addEventListener("click", () => { stopReplay(); if (btn.dataset.view !== "rs") STATE.sectorWallOrigin = null; STATE.view = btn.dataset.view; render(); })
     );
     document.querySelectorAll("#marketSwitch .seg-btn").forEach((btn) =>
       btn.addEventListener("click", () => {
         stopReplay();
+        STATE.sectorWallOrigin = null;
         const m = btn.dataset.market;
         if (m === "global") { STATE.view = "overview"; }
         else {
