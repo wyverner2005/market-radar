@@ -346,6 +346,17 @@ window.MRCharts = (function () {
     return { type, periods, enabled };
   }
 
+  // Match RS Scanner: current raw volume divided by the immediately preceding candle.
+  function computeSuddenVolumeFlags(candles, mult1 = 2.5, mult2 = 5.0) {
+    return candles.map((c, i) => {
+      if (i === 0 || !(candles[i - 1].volume > 0)) return { level: 0, ratio: 0 };
+      const ratio = c.volume / candles[i - 1].volume;
+      if (ratio >= mult2) return { level: 2, ratio };
+      if (ratio >= mult1) return { level: 1, ratio };
+      return { level: 0, ratio };
+    });
+  }
+
   // =========================================================================
   // 4. High-DPI RS Scanner V2 K-Line Canvas Renderer (with Zoom, Pan & Crosshair)
   // =========================================================================
@@ -390,6 +401,8 @@ window.MRCharts = (function () {
           upStroke: "#1a1a1a",
           downFill: "#1a1a1a",
           downStroke: "#1a1a1a",
+          spike1: "#ff9800",
+          spike2: "#c62828",
           volUp: "rgba(38, 166, 154, 0.55)",
           volDown: "rgba(239, 83, 80, 0.55)",
           volMA: "rgba(74, 69, 62, 0.75)",
@@ -409,6 +422,8 @@ window.MRCharts = (function () {
           upStroke: "#5d6d9e",
           downFill: "#beb287",
           downStroke: "#beb287",
+          spike1: "#4ade80",
+          spike2: "#dda0dd",
           volUp: "rgba(93, 109, 158, 0.55)",
           volDown: "rgba(190, 178, 135, 0.55)",
           volMA: "rgba(215, 222, 232, 0.65)",
@@ -451,6 +466,7 @@ window.MRCharts = (function () {
     const maAll = maCfg.periods.map((p, i) => (p && maCfg.enabled[i] ? computeMA(closes, p, maCfg.type) : null));
     const volMAPeriod = getVolMAPeriod(tf, market);
     const volMAAll = computeMA(qVols, volMAPeriod, "SMA");
+    const spikeFlagsAll = computeSuddenVolumeFlags(allCandles, prefs.mult1 ?? 2.5, prefs.mult2 ?? 5.0);
 
     // Pan & Zoom window
     const visCount = Math.max(24, Math.min(allCandles.length, viewState.visibleBars || prefs.visibleBars || 96));
@@ -463,6 +479,7 @@ window.MRCharts = (function () {
     const candles = allCandles.slice(startIdx, endIdx);
     const maVis = maAll.map((arr) => (arr ? arr.slice(startIdx, endIdx) : null));
     const volMA = volMAAll.slice(startIdx, endIdx);
+    const spikeFlags = spikeFlagsAll.slice(startIdx, endIdx);
 
     const padTop = 26;
     const padBottom = 22;
@@ -572,8 +589,10 @@ window.MRCharts = (function () {
       const yH = yOfPrice(c.high);
       const yL = yOfPrice(c.low);
       const isUp = c.close >= c.open;
-      const strokeCol = isUp ? palette.upStroke : palette.downStroke;
-      const fillCol = isUp ? palette.upFill : palette.downFill;
+      const spike = prefs.showSuddenVol !== false ? spikeFlags[i].level : 0;
+      const spikeColor = spike === 2 ? palette.spike2 : spike === 1 ? palette.spike1 : null;
+      const strokeCol = spikeColor || (isUp ? palette.upStroke : palette.downStroke);
+      const fillCol = spikeColor ? (isCream && isUp ? palette.bg : spikeColor) : (isUp ? palette.upFill : palette.downFill);
 
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = 1;
@@ -688,6 +707,20 @@ window.MRCharts = (function () {
     const volText = `額:${formatVolume(ac.quoteVolume, market)}`;
     const headTxt = `${tf.toUpperCase()} ${timeStr}  O:${formatPrice(ac.open)} H:${formatPrice(ac.high)} L:${formatPrice(ac.low)} C:${formatPrice(ac.close)}  ${volText}  ${maSummary}`;
     ctx.fillText(headTxt, padLeft + 2, 13);
+    const activeSpike = spikeFlags[activeIdx];
+    if (prefs.showSuddenVol !== false && activeSpike.level > 0) {
+      const spikeText = `⚡${activeSpike.ratio.toFixed(1)}x`;
+      const badgeW = ctx.measureText(spikeText).width + 12;
+      const badgeX = width - padRight - badgeW - 2;
+      const spikeColor = activeSpike.level === 2 ? palette.spike2 : palette.spike1;
+      ctx.fillStyle = palette.bg;
+      ctx.fillRect(badgeX - 3, 2, badgeW + 3, 22);
+      ctx.strokeStyle = spikeColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(badgeX, 4, badgeW, 18);
+      ctx.fillStyle = spikeColor;
+      ctx.fillText(spikeText, badgeX + 6, 13);
+    }
     ctx.restore();
   }
 
