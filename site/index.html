@@ -10,6 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <style>
+    .cross-site-link { text-decoration: none; color: var(--accent); padding: 5px 8px; flex-shrink: 0; }
+    .cross-site-link svg { flex-shrink: 0; }
+    @media (max-width: 360px) { .cross-site-link span { display: none; } .cross-site-link { min-width: 36px; min-height: 36px; justify-content: center; } }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -23,6 +28,7 @@
           </svg>
         </div>
         <span class="brand-title">Market Radar</span>
+        <a class="icon-btn cross-site-link" href="https://wyverner2005.github.io/knowledge-planet/trading-in-the-zone/rs_30m_4h_1d.html" title="返回 RS Scanner 掃圖網" aria-label="返回 RS Scanner 掃圖網"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14h16M7 15l4-5 4 3 5-6"/></svg><span>RS 掃圖</span></a>
       </div>
 
       <nav class="nav-tabs" id="navTabs" aria-label="主要導覽">
