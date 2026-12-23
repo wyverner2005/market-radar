@@ -184,6 +184,12 @@
     return "$" + (v / 1e3).toFixed(0) + "K";
   }
 
+  function dailyTurnoverBadge(stock, market) {
+    if (!(stock.turnover > 0)) return "";
+    const currency = market === "tw" ? "TWD" : "USD";
+    return `<span class="tag mono" title="最新交易日日成交額（依市場資料來源）" style="font-weight:700;background:rgba(217,173,88,.24);border:1px solid #D9AD58;color:var(--text);white-space:nowrap">📊 日成交額 ${fmtTurnover(stock.turnover, market)} ${currency}</span>`;
+  }
+
   function rsBadge(rs, lg = false) {
     const cls = rs >= 90 ? "rs-90" : rs >= 80 ? "rs-80" : rs >= 70 ? "rs-70" : rs >= 50 ? "rs-mid" : "rs-low";
     return `<span class="rs-badge ${cls} ${lg ? "lg" : ""}">${rs}</span>`;
@@ -493,7 +499,7 @@
             <label style="flex:1"><div class="subtext">突兀量 1 倍數</div><input type="number" id="setMult1" min="1.1" max="20" step="0.1" value="${PREFS.mult1}" style="width:100%"/></label>
             <label style="flex:1"><div class="subtext">突兀量 2 倍數</div><input type="number" id="setMult2" min="1.5" max="50" step="0.5" value="${PREFS.mult2}" style="width:100%"/></label>
           </div>
-          <div class="footnote">比照 RS 掃圖網，以本根成交量 ÷ 前一根成交量計算。第二級優先，深色為綠／淡紫，米黃為橘／紅。</div>
+          <div class="footnote">比照 RS 掃圖網，以本根成交量 ÷ 前一根成交量計算。第二級優先，深色為綠／淡紫，米黃為橘／紅。K 線金色標籤顯示以收盤價 × 成交量估算的單根成交額及其均線；圖卡顯示資料庫最新日成交額。</div>
           <div class="footnote">
             • 雙擊任一張 K 線或點 <strong>🔍</strong> 可放大至燈箱（支援鍵盤 <code>←</code> / <code>→</code> 切股與滾輪縮放）。<br>
             • 按住滑鼠左鍵可左右拖曳歷史 K 棒；圖牆上按住 <code>Ctrl + 滾輪</code> 可調整縮放密度。<br>
@@ -1440,6 +1446,7 @@
                 <span class="tag">${esc(s.sector)}</span>
                 ${s.sub_industry ? `<span>${esc(s.sub_industry)}</span>` : ""}
                 <span class="muted">板塊 RS <strong class="num" style="color:var(--text-2)">${s.sector_rs}</strong></span>
+                ${dailyTurnoverBadge(s, market)}
               </div>
               <div class="rs-price-wrap num">
                 <span>${s.price.toFixed(2)}</span>
@@ -1574,6 +1581,7 @@
       ${rsBadge(st.rs, true)}
       <span class="tag">${esc(st.sector)}${st.sub_industry ? " · " + esc(st.sub_industry) : ""}</span>
       <span class="num">${st.price.toFixed(2)} (${fmtPct(st.ret_1d)})</span>
+      ${dailyTurnoverBadge(st, market)}
       <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
 
     const tfs = singleTf ? [singleTf] : PREFS.chartArrange === "single" ? [PREFS.leftTf] : [PREFS.leftTf, PREFS.rightTf];
