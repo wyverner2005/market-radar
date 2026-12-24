@@ -1,25 +1,27 @@
-"""Market Radar V1.1 — Full-Market Autonomous Daily ETL Pipeline Runner.
+"""Market Radar V2.0 — Full-Market & Concept Rotation Autonomous Daily ETL Pipeline.
 
 Zero LLM calls. Designed for unattended GitHub Actions / cron execution.
-Supports full-market Taiwan (~1,080+ liquid TWSE+TPEx stocks) and full-market
-US (S&P Composite 1500 + curated leaders, ~1,500+ stocks) with SQLite
-incremental caching, split/dividend jump auto-refetch, and 16-shard chart export.
+Supports:
+- Full-market Taiwan (~1,940+ TWSE+TPEx common stocks; zero ETL turnover cutoff)
+- Full-market US (~5,200+ NYSE/NASDAQ/NYSE American common stocks + S&P 1500 GICS overlay)
+- Independent versioned L1/L2/L3 Concept Taxonomy DB (`taxonomy/` -> SQLite)
+- 5-Tier Dynamic 1H Priority Queue with 3-day rolling cache & time budget
+- 32-shard chart bundles (220D adjusted 1D + dynamic 1H) + Alpha Radar JSON contract
 
 Usage:
     python3 -m etl.run_pipeline --market all
     python3 -m etl.run_pipeline --market tw --respect-schedule
-    python3 -m etl.run_pipeline --market us --respect-schedule
-    python3 -m etl.run_pipeline --market tw --backfill-days 90 --force-full
+    python3 -m etl.run_pipeline --market us --respect-schedule --max-1h-seconds 150
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -35,37 +37,46 @@ from .config import (
 )
 from .db import (
     detect_adj_jump,
+    get_all_latest_bar_dates,
     get_conn,
-    get_latest_bar_date,
+    load_1h_cache_meta,
     record_pipeline_run,
     save_snapshot,
+    sync_security_lifecycle,
     upsert_1h_bars,
     upsert_daily_bars,
 )
 from .fetchers import (
     fetch_tw_official_universe,
-    fetch_us_sp1500_universe,
+    fetch_us_full_universe,
     fetch_us_treasury_yields,
     fetch_yahoo_batch,
     fetch_yfinance_daily_chunked,
 )
 from .metrics import (
+    build_alpha_radar_concepts,
     build_global_overview,
     build_market_analytics,
     run_integrity_checks,
 )
+from .taxonomy import (
+    apply_tw_subindustry,
+    load_taxonomy_files,
+    resolve_market_concepts,
+    sync_taxonomy_to_db,
+)
 
-NUM_CHART_SHARDS = 16
-TW_MIN_TURNOVER_NTD = 5_000_000  # 5M NTD daily turnover (~1,080 liquid TW stocks)
-MAX_1H_LEADERS_PER_MARKET = 220
+NUM_CHART_SHARDS = 32
+DEFAULT_MAX_1H_SECONDS = 120
+P5_CACHE_FRESH_DAYS = 3
 
 
-def shard_for_code(code: str) -> int:
-    """Deterministic shard bucket 0..15 matching frontend JS hash."""
+def shard_for_code(code: str, num_shards: int = NUM_CHART_SHARDS) -> int:
+    """Deterministic shard bucket 0..31 matching frontend JS hash."""
     h = 0
     for ch in code:
         h = (h * 31 + ord(ch)) & 0xFFFFFFFF
-    return h % NUM_CHART_SHARDS
+    return h % num_shards
 
 
 def _should_run_market_now(market: str) -> tuple[bool, str]:
@@ -111,12 +122,12 @@ def _sync_yahoo_symbols_incremental(
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
     """Fast chunked incremental daily OHLCV sync with split/dividend full-refetch."""
     exclude_date = _cutoff_completed_date(market)
+    latest_dates = {} if force_full else get_all_latest_bar_dates(conn)
     need_full: list[str] = []
     need_inc: list[str] = []
 
     for sym in symbols:
-        last_d = None if force_full else get_latest_bar_date(conn, sym)
-        if last_d:
+        if sym in latest_dates:
             need_inc.append(sym)
         else:
             need_full.append(sym)
@@ -125,14 +136,14 @@ def _sync_yahoo_symbols_incremental(
     errs: dict[str, str] = {}
 
     if need_full:
-        print(f"  -> Bulk downloading {len(need_full)} symbols ({full_range} history)...")
-        f1, e1 = fetch_yfinance_daily_chunked(need_full, period=full_range, chunk_size=100, threads=8)
+        print(f"  -> Bulk downloading {len(need_full)} new symbols ({full_range} history)...", flush=True)
+        f1, e1 = fetch_yfinance_daily_chunked(need_full, period=full_range, chunk_size=100, threads=4)
         fetched.update(f1)
         errs.update(e1)
 
     if need_inc:
-        print(f"  -> Incremental updating {len(need_inc)} cached symbols (1mo)...")
-        f2, e2 = fetch_yfinance_daily_chunked(need_inc, period="1mo", chunk_size=120, threads=8)
+        print(f"  -> Incremental updating {len(need_inc)} cached symbols (1mo)...", flush=True)
+        f2, e2 = fetch_yfinance_daily_chunked(need_inc, period="1mo", chunk_size=120, threads=4)
         fetched.update(f2)
         errs.update(e2)
 
@@ -147,8 +158,8 @@ def _sync_yahoo_symbols_incremental(
             upsert_daily_bars(conn, sym, bars)
 
     if adj_refetch:
-        print(f"  -> Corporate action detected on {len(adj_refetch)} symbols; re-fetching {full_range}...")
-        refetched, ref_errs = fetch_yfinance_daily_chunked(adj_refetch, period=full_range, chunk_size=80, threads=8)
+        print(f"  -> Corporate action detected on {len(adj_refetch)} symbols; re-fetching {full_range}...", flush=True)
+        refetched, ref_errs = fetch_yfinance_daily_chunked(adj_refetch, period=full_range, chunk_size=80, threads=4)
         for sym, bars in refetched.items():
             if exclude_date:
                 bars = [b for b in bars if b["trade_date"] < exclude_date]
@@ -158,66 +169,172 @@ def _sync_yahoo_symbols_incremental(
 
     conn.commit()
 
-    # Read full sorted history from SQLite cache for point-in-time analytics
-    bars_by_sym: dict[str, list[dict[str, Any]]] = {}
-    for sym in symbols:
+    # Bulk read full sorted history from SQLite cache in batched IN queries
+    bars_by_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    chunk_sz = 400
+    for i in range(0, len(symbols), chunk_sz):
+        batch = symbols[i : i + chunk_sz]
+        ph = ",".join("?" for _ in batch)
         if exclude_date:
             rows = conn.execute(
-                """
-                SELECT trade_date, open, high, low, close, adj_close, volume, turnover
-                FROM ohlcv_daily WHERE symbol = ? AND trade_date < ? ORDER BY trade_date ASC
+                f"""
+                SELECT symbol, trade_date, open, high, low, close, adj_close, volume, turnover
+                FROM ohlcv_daily WHERE symbol IN ({ph}) AND trade_date < ?
+                ORDER BY symbol ASC, trade_date ASC
                 """,
-                (sym, exclude_date),
+                [*batch, exclude_date],
             ).fetchall()
         else:
             rows = conn.execute(
-                """
-                SELECT trade_date, open, high, low, close, adj_close, volume, turnover
-                FROM ohlcv_daily WHERE symbol = ? ORDER BY trade_date ASC
+                f"""
+                SELECT symbol, trade_date, open, high, low, close, adj_close, volume, turnover
+                FROM ohlcv_daily WHERE symbol IN ({ph})
+                ORDER BY symbol ASC, trade_date ASC
                 """,
-                (sym,),
+                batch,
             ).fetchall()
-        if rows:
-            bars_by_sym[sym] = [dict(r) for r in rows]
+        for r in rows:
+            bars_by_sym[r["symbol"]].append(
+                {
+                    "trade_date": r["trade_date"],
+                    "open": r["open"],
+                    "high": r["high"],
+                    "low": r["low"],
+                    "close": r["close"],
+                    "adj_close": r["adj_close"],
+                    "volume": r["volume"],
+                    "turnover": r["turnover"],
+                }
+            )
 
     err_list = [f"{k}: {v}" for k, v in errs.items() if k not in bars_by_sym]
-    return bars_by_sym, err_list
+    return dict(bars_by_sym), err_list
 
 
-def _sync_1h_charts(
+def _is_cache_recent(updated_at_iso: str, max_days: int) -> bool:
+    if not updated_at_iso:
+        return False
+    try:
+        dt = datetime.fromisoformat(updated_at_iso.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - dt) <= timedelta(days=max_days)
+    except Exception:
+        return False
+
+
+def _select_1h_priority_queue(
+    stocks: list[dict[str, Any]],
+    concepts: list[dict[str, Any]],
+    watchlist_codes: set[str],
+    cached_meta: dict[str, dict[str, Any]],
+    max_p5_fetch: int = 250,
+) -> tuple[list[str], dict[str, str], dict[str, int]]:
+    """Build 5-tier dynamic 1H priority queue with 3-day rolling cache for P5.
+
+    Tiers:
+      P1: Watchlist / favorites (`taxonomy/watchlist_priority.json`) — always fresh
+      P2: All stocks with RS >= 80 — always fresh
+      P3: RS surge (rs_d5 >= +10 or rs_d20 >= +18) with liquidity — always fresh
+      P4: Emerging / Accelerating concept members with liquidity — always fresh
+      P5: Remaining liquid stocks sorted by 20D avg turnover — skip if cached within 3 days
+    """
+    tier_by_sym: dict[str, str] = {}
+    to_fetch: list[str] = []
+    tier_counts = {"P1": 0, "P2": 0, "P3": 0, "P4": 0, "P5": 0}
+
+    def _enqueue(st: dict[str, Any], tier: str, allow_skip_recent: bool = False) -> bool:
+        ys = st["yahoo_symbol"]
+        if ys in tier_by_sym:
+            return False
+        tier_by_sym[ys] = tier
+        tier_counts[tier] += 1
+        if allow_skip_recent:
+            cm = cached_meta.get(ys)
+            if cm and len(cm.get("bars", [])) >= 5 and _is_cache_recent(cm.get("updated_at", ""), P5_CACHE_FRESH_DAYS):
+                return False
+        to_fetch.append(ys)
+        return True
+
+    # P1: Personal watchlist / priority list
+    for st in stocks:
+        if st["code"] in watchlist_codes:
+            _enqueue(st, "P1")
+
+    # P2: Full-market RS >= 80
+    for st in stocks:
+        if st.get("rs", 0) >= 80:
+            _enqueue(st, "P2")
+
+    # P3: Rapid RS improvers (5D >= +10 or 20D >= +18) with liquidity
+    surge = sorted(
+        [s for s in stocks if s.get("liquid") and (s.get("rs_d5", 0) >= 10 or s.get("rs_d20", 0) >= 18)],
+        key=lambda x: (x.get("rs_d5", 0), x.get("rs_d20", 0)),
+        reverse=True,
+    )
+    for st in surge[:260]:
+        _enqueue(st, "P3")
+
+    # P4: Emerging & accelerating concept members
+    emerging_cids = {
+        c["concept_id"]
+        for c in concepts
+        if c.get("state") in ("新興強勢", "動能加速")
+    }
+    if not emerging_cids:
+        emerging_cids = {c["concept_id"] for c in sorted(concepts, key=lambda x: x.get("rs_delta_5d", 0), reverse=True)[:8]}
+    for st in stocks:
+        if st.get("liquid") and any(cid in emerging_cids for cid in st.get("concepts", [])):
+            _enqueue(st, "P4")
+
+    # P5: Remaining liquid stocks by 20D avg turnover (rolling 3-day cache reuse)
+    p5_fetched = 0
+    for st in sorted([s for s in stocks if s.get("liquid")], key=lambda x: x.get("t20_avg", 0), reverse=True):
+        if st["yahoo_symbol"] in tier_by_sym:
+            continue
+        cm = cached_meta.get(st["yahoo_symbol"])
+        if cm and len(cm.get("bars", [])) >= 5 and _is_cache_recent(cm.get("updated_at", ""), P5_CACHE_FRESH_DAYS):
+            tier_by_sym[st["yahoo_symbol"]] = "P5"
+            tier_counts["P5"] += 1
+            continue
+        if p5_fetched < max_p5_fetch:
+            if _enqueue(st, "P5", allow_skip_recent=False):
+                p5_fetched += 1
+
+    return to_fetch, tier_by_sym, tier_counts
+
+
+def _sync_1h_dynamic(
     conn: sqlite3.Connection,
-    symbols: list[str],
-) -> dict[str, list[list[Any]]]:
-    """Fetch & cache 1H OHLCV bars (last 180 hours from 3mo) via dual-host rate-paced fetcher."""
-    fetched, _ = fetch_yahoo_batch(symbols, interval="60m", default_range="3mo", max_workers=4)
-    out: dict[str, list[list[Any]]] = {}
+    to_fetch: list[str],
+    tier_by_sym: dict[str, str],
+    cached_meta: dict[str, dict[str, Any]],
+    max_seconds: int = DEFAULT_MAX_1H_SECONDS,
+) -> dict[str, dict[str, Any]]:
+    """Fetch prioritized 1H bars within time budget and merge with rolling SQLite cache."""
+    merged = {k: dict(v) for k, v in cached_meta.items()}
+    if not to_fetch or max_seconds <= 0:
+        return merged
+
+    fetched, _ = fetch_yahoo_batch(
+        to_fetch,
+        interval="60m",
+        default_range="3mo",
+        max_workers=4,
+        pace_sec=0.052,
+        max_seconds=float(max_seconds),
+    )
     for sym, bars in fetched.items():
         trimmed = bars[-180:]
-        upsert_1h_bars(conn, sym, trimmed)
-        out[sym] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in trimmed]
+        tier = tier_by_sym.get(sym, "")
+        updated_at = upsert_1h_bars(conn, sym, trimmed, tier=tier)
+        merged[sym] = {
+            "updated_at": updated_at,
+            "tier": tier,
+            "bars": [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in trimmed],
+        }
     conn.commit()
-
-    # Also return cached 1H bars for any other symbol previously cached
-    for sym in symbols:
-        if sym not in out:
-            row = conn.execute("SELECT bars_json FROM ohlcv_1h_cache WHERE symbol = ?", (sym,)).fetchone()
-            if row:
-                cached = json.loads(row["bars_json"])
-                out[sym] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in cached[-180:]]
-    return out
-
-
-def _load_all_cached_1h(conn: sqlite3.Connection, symbols: list[str]) -> dict[str, list[list[Any]]]:
-    out: dict[str, list[list[Any]]] = {}
-    if not symbols:
-        return out
-    rows = conn.execute("SELECT symbol, bars_json FROM ohlcv_1h_cache").fetchall()
-    wanted = set(symbols)
-    for r in rows:
-        if r["symbol"] in wanted:
-            cached = json.loads(r["bars_json"])
-            out[r["symbol"]] = [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in cached[-180:]]
-    return out
+    return merged
 
 
 def _write_json(path: Path, obj: Any) -> None:
@@ -225,41 +342,25 @@ def _write_json(path: Path, obj: Any) -> None:
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def _select_1h_priority_symbols(
-    stocks: list[dict[str, Any]],
-    core_codes: set[str],
-    limit: int = MAX_1H_LEADERS_PER_MARKET,
-) -> list[str]:
-    """Select top RS leaders + top turnover + curated core stocks for 1H intraday chart caching."""
-    selected: list[str] = []
-    seen: set[str] = set()
-
-    def _add(st: dict[str, Any]) -> None:
-        ys = st["yahoo_symbol"]
-        if ys not in seen and len(selected) < limit:
-            seen.add(ys)
-            selected.append(ys)
-
-    # 1. Top RS leaders (stocks already sorted by RS desc)
-    for st in stocks[:120]:
-        _add(st)
-    # 2. Top turnover leaders
-    for st in sorted(stocks, key=lambda x: x["turnover"], reverse=True)[:80]:
-        _add(st)
-    # 3. Curated core stocks
-    for st in stocks:
-        if st["code"] in core_codes:
-            _add(st)
-    return selected
+def _export_alpha_radar_contract(tax: dict[str, Any]) -> None:
+    """Merge latest concepts_tw.json + concepts_us.json into site/data/alpha_radar_concepts.json."""
+    tw_path = SITE_DATA_DIR / "concepts_tw.json"
+    us_path = SITE_DATA_DIR / "concepts_us.json"
+    tw_c = json.loads(tw_path.read_text(encoding="utf-8")) if tw_path.exists() else None
+    us_c = json.loads(us_path.read_text(encoding="utf-8")) if us_path.exists() else None
+    contract = build_alpha_radar_concepts(tw_c, us_c, tax.get("cross_market_pairs", []))
+    _write_json(SITE_DATA_DIR / "alpha_radar_concepts.json", contract)
 
 
 def run_tw_pipeline(
     conn: sqlite3.Connection,
+    tax: dict[str, Any],
     force_full: bool = False,
     history_days: int = 60,
+    max_1h_seconds: int = DEFAULT_MAX_1H_SECONDS,
 ) -> dict[str, Any]:
     started_at = datetime.now(timezone.utc).isoformat()
-    print("[TW] Fetching official TWSE/TPEx full-market daily quotes, industry taxonomy & T86 flows...")
+    print("[TW] Fetching official TWSE/TPEx full-market quotes, shares/capital, sectors & T86 flows...", flush=True)
     official = fetch_tw_official_universe()
     errors: list[str] = list(official["errors"])
 
@@ -291,25 +392,8 @@ def run_tw_pipeline(
         upsert_daily_bars(conn, "TPEX:TWOII", official["tpex_idx_bars"])
     conn.commit()
 
-    # Build full liquid Taiwan universe:
-    # 1. Start with curated TW_CORE_STOCKS (rich sub-industry & theme annotations)
-    meta_by_code: dict[str, dict[str, Any]] = {}
-    core_codes: set[str] = set()
-    for code, suffix, name, sector, sub_ind, themes in TW_CORE_STOCKS:
-        core_codes.add(code)
-        meta_by_code[code] = {
-            "code": code,
-            "yahoo_symbol": f"{code}{suffix}",
-            "name": name,
-            "sector": sector,
-            "sub_industry": sub_ind,
-            "themes": themes,
-        }
-
-    # 2. Expand with ALL liquid TWSE + TPEx common stocks (daily trade_value >= 5M NTD)
     official_rows = official["daily_rows"]
     if not official_rows:
-        # Fallback to latest cached tw_official_daily in SQLite
         latest_d = conn.execute("SELECT MAX(trade_date) FROM tw_official_daily").fetchone()[0]
         if latest_d:
             official_rows = [
@@ -317,48 +401,57 @@ def run_tw_pipeline(
                 for r in conn.execute("SELECT * FROM tw_official_daily WHERE trade_date = ?", (latest_d,)).fetchall()
             ]
 
-    for row in sorted(official_rows, key=lambda r: r["trade_value"], reverse=True):
+    # Build FULL Taiwan universe (ALL TWSE + TPEx common stocks; NO ETL turnover cutoff)
+    meta_by_code: dict[str, dict[str, Any]] = {}
+    for row in official_rows:
         code = row["code"]
-        if code in meta_by_code:
-            continue
-        if row["trade_value"] < TW_MIN_TURNOVER_NTD:
-            continue
-        suffix = ".TW" if row["board"] == "TWSE" else ".TWO"
-        sec = row["sector"] or "其他"
+        suffix = ".TW" if row.get("board") == "TWSE" else ".TWO"
         meta_by_code[code] = {
             "code": code,
             "yahoo_symbol": f"{code}{suffix}",
-            "name": row["name"] or code,
-            "sector": sec,
+            "name": row.get("name") or code,
+            "exchange": row.get("board") or "TWSE",
+            "sector": row.get("sector") or "其他",
             "sub_industry": "",
+            "market_cap": float(row.get("market_cap") or 0.0),
+            "listing_date": row.get("listing_date") or "",
             "themes": [],
         }
 
+    # Preserve TW_CORE_STOCKS fallback metadata only if missing
+    for code, suffix, name, sector, sub_ind, _themes in TW_CORE_STOCKS:
+        if code in meta_by_code:
+            if sub_ind and not meta_by_code[code]["sub_industry"]:
+                meta_by_code[code]["sub_industry"] = sub_ind
+        else:
+            meta_by_code[code] = {
+                "code": code,
+                "yahoo_symbol": f"{code}{suffix}",
+                "name": name,
+                "exchange": "TWSE" if suffix == ".TW" else "TPEX",
+                "sector": sector,
+                "sub_industry": sub_ind,
+                "market_cap": 0.0,
+                "listing_date": "",
+                "themes": [],
+            }
+
     stock_meta = list(meta_by_code.values())
+    apply_tw_subindustry(stock_meta, tax)
     seen_date = official["twse_date"] or official["tpex_date"] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    conn.executemany(
-        """
-        INSERT INTO dim_securities (market, code, yahoo_symbol, name, sector, sub_industry, themes_json, last_seen_date)
-        VALUES ('tw', ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(market, code) DO UPDATE SET
-            name=excluded.name, sector=excluded.sector,
-            sub_industry=CASE WHEN excluded.sub_industry != '' THEN excluded.sub_industry ELSE dim_securities.sub_industry END,
-            themes_json=CASE WHEN excluded.themes_json != '[]' THEN excluded.themes_json ELSE dim_securities.themes_json END,
-            last_seen_date=excluded.last_seen_date
-        """,
-        [
-            (m["code"], m["yahoo_symbol"], m["name"], m["sector"], m["sub_industry"], json.dumps(m["themes"], ensure_ascii=False), seen_date)
-            for m in stock_meta
-        ],
-    )
+
+    lifecycle = sync_security_lifecycle(conn, "tw", stock_meta, seen_date, min_full_count=1500)
+    active_concepts, eligible_mems = resolve_market_concepts("tw", tax, stock_meta, seen_date)
+    auto_only = [m for m in eligible_mems if m.get("review_status") == "AUTO_RULE"]
+    sync_taxonomy_to_db(conn, tax, market="tw", auto_memberships=auto_only)
     conn.commit()
 
     symbols = ["^TWII"] + [m["yahoo_symbol"] for m in stock_meta]
-    print(f"[TW] Full-market universe: {len(stock_meta)} liquid TWSE+TPEx stocks. Syncing daily OHLCV...")
+    print(f"[TW] Full-market universe: {len(stock_meta)} common stocks (lifecycle={lifecycle}). Syncing daily OHLCV...", flush=True)
     bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, symbols, force_full=force_full, market="tw")
     errors.extend(yf_errs)
 
-    print("[TW] Computing full-market RS rankings, 30-sector rotation, RRG trails, breadth & snapshots...")
+    print(f"[TW] Computing full-market RS, 33 L1 sectors, {len(active_concepts)} L3 concepts & 60D PIT replay...", flush=True)
     analytics = build_market_analytics(
         market="tw",
         stock_meta=stock_meta,
@@ -367,18 +460,32 @@ def run_tw_pipeline(
         tw_official_daily=official_rows,
         tw_inst_rows=official["inst_rows"],
         history_days=history_days,
+        concepts_def=active_concepts,
+        concept_memberships=eligible_mems,
+        official_eligible_count=official.get("official_eligible_count") or len(stock_meta),
     )
 
-    priority_1h = _select_1h_priority_symbols(analytics["stocks"], core_codes, limit=MAX_1H_LEADERS_PER_MARKET)
-    print(f"[TW] Syncing 3mo 1H chart bars for Top {len(priority_1h)} RS & turnover leaders...")
-    fresh_1h = _sync_1h_charts(conn, priority_1h)
-    all_1h = _load_all_cached_1h(conn, [s["yahoo_symbol"] for s in analytics["stocks"]])
-    all_1h.update(fresh_1h)
+    all_y_syms = [s["yahoo_symbol"] for s in analytics["stocks"]]
+    cached_1h = load_1h_cache_meta(conn, all_y_syms)
+    wl_tw = set(tax.get("watchlist_priority", {}).get("tw", []))
+    to_fetch_1h, tier_by_sym, tier_counts = _select_1h_priority_queue(
+        analytics["stocks"],
+        analytics["concepts_data"].get("concepts", []),
+        wl_tw,
+        cached_1h,
+        max_p5_fetch=250,
+    )
+    print(f"[TW] Dynamic 1H queue: fetching {len(to_fetch_1h)} symbols (tiers={tier_counts}, budget={max_1h_seconds}s)...", flush=True)
+    merged_1h = _sync_1h_dynamic(conn, to_fetch_1h, tier_by_sym, cached_1h, max_seconds=max_1h_seconds)
 
     for st in analytics["stocks"]:
-        b1h = all_1h.get(st["yahoo_symbol"], [])
+        ys = st["yahoo_symbol"]
+        entry = merged_1h.get(ys)
+        b1h = entry["bars"] if entry else []
         st["bars_1h"] = b1h
         st["has_1h"] = len(b1h) >= 5
+        st["h1_updated_at"] = (entry["updated_at"][:16] + "Z") if (entry and entry.get("updated_at")) else ""
+        st["h1_tier"] = tier_by_sym.get(ys) or (entry.get("tier", "") if entry else "")
         st["sh"] = shard_for_code(st["code"])
 
     integrity = run_integrity_checks(
@@ -389,16 +496,18 @@ def run_tw_pipeline(
         errors=errors,
     )
     analytics["integrity"] = integrity
-    analytics["universe_mode"] = "full_market"
+    analytics["universe_mode"] = "full_market_v2"
     analytics["chart_shards"] = NUM_CHART_SHARDS
+    c3d = integrity["coverage_3d"]
     analytics["sources"] = {
         "official_daily_date": official["twse_date"] or official["tpex_date"],
         "t86_institutional_date": official["t86_date"],
-        "price_history": "TWSE / TPEx OpenAPI + Yahoo Finance (Split/Div Adjusted)",
-        "intraday_1h_coverage": f"Top {len(priority_1h)} RS & turnover leaders (3mo 1H)",
+        "price_history": "TWSE / TPEx OpenAPI + Yahoo Finance (Split/Div Adjusted, 220D)",
+        "intraday_1h_coverage": f"Dynamic P1-P5: {c3d['h1_coverage']['count']} 檔 ({c3d['h1_coverage']['pct']}%)｜RS≥80 覆蓋 {c3d['h1_coverage']['rs80_pct']}%",
+        "taxonomy": f"Git taxonomy/ + SQLite ({len(analytics['concept_index'])} 概念族群)",
     }
 
-    save_snapshot(conn, "tw", analytics["as_of_date"], {k: v for k, v in analytics.items() if k != "stocks"})
+    save_snapshot(conn, "tw", analytics["as_of_date"], {k: v for k, v in analytics.items() if k not in ("stocks", "concepts_data")})
     record_pipeline_run(
         conn,
         market="tw",
@@ -411,14 +520,22 @@ def run_tw_pipeline(
         errors=errors,
     )
     _export_market_sharded("tw", analytics)
-    print(f"[TW] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, sectors={len(analytics['sectors'])}, integrity={integrity['status']}")
+    _export_alpha_radar_contract(tax)
+    print(
+        f"[TW] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, "
+        f"concepts={len(analytics['concept_index'])}, 1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), "
+        f"integrity={integrity['status']}",
+        flush=True,
+    )
     return analytics
 
 
 def run_us_pipeline(
     conn: sqlite3.Connection,
+    tax: dict[str, Any],
     force_full: bool = False,
     history_days: int = 60,
+    max_1h_seconds: int = DEFAULT_MAX_1H_SECONDS,
 ) -> dict[str, Any]:
     started_at = datetime.now(timezone.utc).isoformat()
     errors: list[str] = []
@@ -426,71 +543,67 @@ def run_us_pipeline(
     sector_etf_map = {s["name"]: s["code"] for s in US_GICS_SECTORS}
     etf_symbols = [s["code"] for s in US_GICS_SECTORS] + [s["code"] for s in US_SUBINDUSTRY_ETFS] + EXTRA_BENCHMARK_SYMBOLS
 
-    print("[US] Fetching official S&P Composite 1500 (S&P 500 + MidCap 400 + SmallCap 600) GICS universe...")
-    sp1500, sp_errs = fetch_us_sp1500_universe()
-    errors.extend(sp_errs)
+    print("[US] Fetching full-market US common stock universe (Nasdaq Trader + US-Stock-Symbols + S&P 1500 GICS)...", flush=True)
+    us_univ, us_stats, univ_errs = fetch_us_full_universe()
+    errors.extend(univ_errs)
 
     meta_by_code: dict[str, dict[str, Any]] = {}
-    core_codes: set[str] = set()
-
-    # 1. Load S&P 1500 first (official GICS Sector + GICS Sub-Industry)
-    for item in sp1500:
+    for item in us_univ:
         meta_by_code[item["code"]] = item
 
-    # 2. Fallback to cached SQLite US universe if Wikipedia was temporarily unreachable
-    if len(meta_by_code) < 400:
-        cached_rows = conn.execute("SELECT * FROM dim_securities WHERE market = 'us'").fetchall()
+    # Fallback to cached SQLite US universe if exchange directory failed
+    if len(meta_by_code) < 1000:
+        cached_rows = conn.execute("SELECT * FROM dim_securities WHERE market = 'us' AND status = 'ACTIVE'").fetchall()
         for r in cached_rows:
             if r["code"] not in meta_by_code:
                 meta_by_code[r["code"]] = {
                     "code": r["code"],
                     "yahoo_symbol": r["yahoo_symbol"],
                     "name": r["name"],
+                    "exchange": r["exchange"] or "",
                     "sector": r["sector"],
                     "sub_industry": r["sub_industry"] or "",
-                    "themes": json.loads(r["themes_json"] or "[]"),
+                    "market_cap": float(r["market_cap"] or 0.0),
+                    "listing_date": r["first_seen_date"] or "",
+                    "themes": [],
                 }
 
-    # 3. Overlay curated US_CORE_STOCKS (preserves thematic clusters & adds top ADRs like TSM, SPOT, APP, PLTR)
-    for ticker, name, gics_sector, sub_ind, themes in US_CORE_STOCKS:
-        core_codes.add(ticker)
+    # Ensure curated core leaders present
+    for ticker, name, gics_sector, sub_ind, _themes in US_CORE_STOCKS:
         if ticker in meta_by_code:
-            meta_by_code[ticker]["themes"] = list(set(meta_by_code[ticker].get("themes", []) + themes))
-            if not meta_by_code[ticker].get("sub_industry"):
+            if not meta_by_code[ticker].get("sub_industry") and sub_ind:
                 meta_by_code[ticker]["sub_industry"] = sub_ind
         else:
             meta_by_code[ticker] = {
                 "code": ticker,
                 "yahoo_symbol": ticker.replace(".", "-"),
                 "name": name,
+                "exchange": "NASDAQ",
                 "sector": gics_sector,
                 "sub_industry": sub_ind,
-                "themes": themes,
+                "market_cap": 0.0,
+                "listing_date": "",
+                "themes": [],
             }
 
     stock_meta = list(meta_by_code.values())
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    conn.executemany(
-        """
-        INSERT INTO dim_securities (market, code, yahoo_symbol, name, sector, sub_industry, themes_json, last_seen_date)
-        VALUES ('us', ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(market, code) DO UPDATE SET
-            name=excluded.name, sector=excluded.sector, sub_industry=excluded.sub_industry,
-            themes_json=excluded.themes_json, last_seen_date=excluded.last_seen_date
-        """,
-        [
-            (m["code"], m["yahoo_symbol"], m["name"], m["sector"], m["sub_industry"], json.dumps(m["themes"], ensure_ascii=False), today_iso)
-            for m in stock_meta
-        ],
-    )
+
+    lifecycle = sync_security_lifecycle(conn, "us", stock_meta, today_iso, min_full_count=3500)
+    active_concepts, eligible_mems = resolve_market_concepts("us", tax, stock_meta, today_iso)
+    auto_only = [m for m in eligible_mems if m.get("review_status") == "AUTO_RULE"]
+    sync_taxonomy_to_db(conn, tax, market="us", auto_memberships=auto_only)
     conn.commit()
 
     all_symbols = sorted(set(etf_symbols + [m["yahoo_symbol"] for m in stock_meta]))
-    print(f"[US] Full-market universe: {len(stock_meta)} stocks + {len(etf_symbols)} ETFs. Syncing daily OHLCV...")
+    print(
+        f"[US] Full-market universe: {len(stock_meta)} common stocks ({us_stats.get('exchange_counts')}, lifecycle={lifecycle}) + {len(etf_symbols)} ETFs. Syncing daily OHLCV...",
+        flush=True,
+    )
     bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, all_symbols, force_full=force_full, market="us")
     errors.extend(yf_errs)
 
-    print("[US] Computing full-market S&P 1500 RS rankings, GICS 11 rotation, RRG trails, breadth & snapshots...")
+    print(f"[US] Computing full-market RS, GICS 11 rotation, {len(active_concepts)} L3 concepts & 60D PIT replay...", flush=True)
     analytics = build_market_analytics(
         market="us",
         stock_meta=stock_meta,
@@ -499,18 +612,32 @@ def run_us_pipeline(
         sector_etf_map=sector_etf_map,
         sub_etf_list=US_SUBINDUSTRY_ETFS,
         history_days=history_days,
+        concepts_def=active_concepts,
+        concept_memberships=eligible_mems,
+        official_eligible_count=us_stats.get("official_eligible_count") or len(stock_meta),
     )
 
-    priority_1h = _select_1h_priority_symbols(analytics["stocks"], core_codes, limit=MAX_1H_LEADERS_PER_MARKET)
-    print(f"[US] Syncing 3mo 1H chart bars for Top {len(priority_1h)} RS & turnover leaders...")
-    fresh_1h = _sync_1h_charts(conn, priority_1h)
-    all_1h = _load_all_cached_1h(conn, [s["yahoo_symbol"] for s in analytics["stocks"]])
-    all_1h.update(fresh_1h)
+    all_y_syms = [s["yahoo_symbol"] for s in analytics["stocks"]]
+    cached_1h = load_1h_cache_meta(conn, all_y_syms)
+    wl_us = set(tax.get("watchlist_priority", {}).get("us", []))
+    to_fetch_1h, tier_by_sym, tier_counts = _select_1h_priority_queue(
+        analytics["stocks"],
+        analytics["concepts_data"].get("concepts", []),
+        wl_us,
+        cached_1h,
+        max_p5_fetch=300,
+    )
+    print(f"[US] Dynamic 1H queue: fetching {len(to_fetch_1h)} symbols (tiers={tier_counts}, budget={max_1h_seconds}s)...", flush=True)
+    merged_1h = _sync_1h_dynamic(conn, to_fetch_1h, tier_by_sym, cached_1h, max_seconds=max_1h_seconds)
 
     for st in analytics["stocks"]:
-        b1h = all_1h.get(st["yahoo_symbol"], [])
+        ys = st["yahoo_symbol"]
+        entry = merged_1h.get(ys)
+        b1h = entry["bars"] if entry else []
         st["bars_1h"] = b1h
         st["has_1h"] = len(b1h) >= 5
+        st["h1_updated_at"] = (entry["updated_at"][:16] + "Z") if (entry and entry.get("updated_at")) else ""
+        st["h1_tier"] = tier_by_sym.get(ys) or (entry.get("tier", "") if entry else "")
         st["sh"] = shard_for_code(st["code"])
 
     integrity = run_integrity_checks(
@@ -521,16 +648,19 @@ def run_us_pipeline(
         errors=errors,
     )
     analytics["integrity"] = integrity
-    analytics["universe_mode"] = "full_market"
+    analytics["universe_mode"] = "full_market_v2"
     analytics["chart_shards"] = NUM_CHART_SHARDS
+    analytics["exchange_counts"] = us_stats.get("exchange_counts", {})
+    c3d = integrity["coverage_3d"]
     analytics["sources"] = {
-        "universe": "S&P Composite 1500 (S&P 500 + MidCap 400 + SmallCap 600) + Curated Leaders",
+        "universe": "NYSE + NASDAQ + NYSE American Common Stocks + S&P Composite 1500 GICS",
         "sector_etfs": "SPDR GICS 11 Sector ETFs (XLK-XLB)",
-        "price_history": "Yahoo Finance (Split & Dividend Adjusted)",
-        "intraday_1h_coverage": f"Top {len(priority_1h)} RS & turnover leaders (3mo 1H)",
+        "price_history": "Yahoo Finance (Split & Dividend Adjusted, 220D)",
+        "intraday_1h_coverage": f"Dynamic P1-P5: {c3d['h1_coverage']['count']} 檔 ({c3d['h1_coverage']['pct']}%)｜RS≥80 覆蓋 {c3d['h1_coverage']['rs80_pct']}%",
+        "taxonomy": f"Git taxonomy/ + SQLite ({len(analytics['concept_index'])} 概念族群)",
     }
 
-    save_snapshot(conn, "us", analytics["as_of_date"], {k: v for k, v in analytics.items() if k != "stocks"})
+    save_snapshot(conn, "us", analytics["as_of_date"], {k: v for k, v in analytics.items() if k not in ("stocks", "concepts_data")})
     record_pipeline_run(
         conn,
         market="us",
@@ -543,7 +673,13 @@ def run_us_pipeline(
         errors=errors,
     )
     _export_market_sharded("us", analytics)
-    print(f"[US] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, sectors={len(analytics['sectors'])}, integrity={integrity['status']}")
+    _export_alpha_radar_contract(tax)
+    print(
+        f"[US] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, "
+        f"concepts={len(analytics['concept_index'])}, 1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), "
+        f"integrity={integrity['status']}",
+        flush=True,
+    )
     return analytics
 
 
@@ -551,7 +687,7 @@ def run_global_pipeline(conn: sqlite3.Connection, force_full: bool = False) -> d
     started_at = datetime.now(timezone.utc).isoformat()
     errors: list[str] = []
 
-    print("[GLOBAL] Fetching official U.S. Treasury 2Y/10Y Yield Curve CSV...")
+    print("[GLOBAL] Fetching official U.S. Treasury 2Y/10Y Yield Curve CSV...", flush=True)
     tr_bars, tr_errs = fetch_us_treasury_yields()
     errors.extend(tr_errs)
     for k, bars in tr_bars.items():
@@ -567,7 +703,7 @@ def run_global_pipeline(conn: sqlite3.Connection, force_full: bool = False) -> d
         | set(EXTRA_BENCHMARK_SYMBOLS)
         | {"XLY", "XLP"}
     )
-    print(f"[GLOBAL] Syncing {len(yahoo_syms)} cross-asset symbols incrementally...")
+    print(f"[GLOBAL] Syncing {len(yahoo_syms)} cross-asset symbols incrementally...", flush=True)
     bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, yahoo_syms, force_full=force_full, market="global")
     errors.extend(yf_errs)
 
@@ -608,12 +744,12 @@ def run_global_pipeline(conn: sqlite3.Connection, force_full: bool = False) -> d
         errors=errors,
     )
     _write_json(SITE_DATA_DIR / "global.json", overview)
-    print(f"[GLOBAL] Done. as_of={overview['as_of_date']}, assets={len(overview['assets'])}, integrity={integrity['status']}")
+    print(f"[GLOBAL] Done. as_of={overview['as_of_date']}, assets={len(overview['assets'])}, integrity={integrity['status']}", flush=True)
     return overview
 
 
 def _export_market_sharded(market: str, analytics: dict[str, Any]) -> None:
-    """Export fast lightweight latest JSON + 16 sharded chart bundles + Top 150 warm bundle."""
+    """Export lightweight latest JSON + concepts JSON + 32 sharded chart bundles + Top 150 warm bundle."""
     light_stocks: list[dict[str, Any]] = []
     top_bundle: dict[str, Any] = {}
     shards: list[dict[str, Any]] = [{} for _ in range(NUM_CHART_SHARDS)]
@@ -632,23 +768,26 @@ def _export_market_sharded(market: str, analytics: dict[str, Any]) -> None:
         light_stocks.append(light)
 
     latest_payload = {
-        k: v for k, v in analytics.items() if k not in ("stocks", "replay_snapshots")
+        k: v for k, v in analytics.items() if k not in ("stocks", "replay_snapshots", "concepts_data")
     }
     latest_payload["stocks"] = light_stocks
     _write_json(SITE_DATA_DIR / f"latest_{market}.json", latest_payload)
 
-    # Sharded charts directory: site/data/charts/{market}/top.json + s0..s15.json
+    # Dedicated L3 Concept Rotation & 60D Matrix bundle
+    if analytics.get("concepts_data"):
+        _write_json(SITE_DATA_DIR / f"concepts_{market}.json", analytics["concepts_data"])
+
+    # 32 Sharded charts directory: site/data/charts/{market}/top.json + s0..s31.json
     chart_dir = SITE_DATA_DIR / "charts" / market
     _write_json(chart_dir / "top.json", top_bundle)
     for i, sh_obj in enumerate(shards):
         _write_json(chart_dir / f"s{i}.json", sh_obj)
 
-    # Remove legacy monolithic charts_{market}.json if present
     legacy = SITE_DATA_DIR / f"charts_{market}.json"
     if legacy.exists():
         legacy.unlink()
 
-    # Point-in-Time Replay bundle
+    # Point-in-Time Replay bundle (now includes top_concepts per date)
     _write_json(
         SITE_DATA_DIR / f"replay_{market}.json",
         {
@@ -663,11 +802,12 @@ def _export_market_sharded(market: str, analytics: dict[str, Any]) -> None:
 
 
 def export_health_manifest(conn: sqlite3.Connection) -> None:
-    """Write site/data/manifest.json with latest run timestamps and integrity status per market."""
+    """Write site/data/manifest.json with latest run timestamps and 3D coverage status per market."""
     manifest: dict[str, Any] = {
+        "schema_version": "2.0",
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "autonomous_mode": "Python 3.12 Stdlib Keep-Alive + TWSE/TPEx + SQLite Incremental Cache + GitHub Actions (Zero LLM)",
-        "universe_tier": "Full-Market (TW 1,050+ Liquid TWSE/TPEx · US S&P Composite 1500+)",
+        "autonomous_mode": "Python 3.12 Stdlib Keep-Alive + TWSE/TPEx + Nasdaq Trader + SQLite Cache + GitHub Actions (Zero LLM)",
+        "universe_tier": "Full-Market V2.0 (TW All TWSE+TPEx Common · US NYSE/NASDAQ/AMEX Common · 127 Concepts)",
         "markets": {},
     }
     for m in ("tw", "us", "global"):
@@ -680,29 +820,33 @@ def export_health_manifest(conn: sqlite3.Connection) -> None:
             (m,),
         ).fetchone()
         if row:
+            integ = json.loads(row["integrity_json"] or "{}")
             manifest["markets"][m] = {
                 "as_of_date": row["as_of_date"],
                 "updated_at_utc": row["finished_at"],
                 "status": row["status"],
                 "coverage_pct": row["coverage_pct"],
+                "coverage_3d": integ.get("coverage_3d", {}),
                 "symbols_succeeded": row["symbols_succeeded"],
                 "symbols_requested": row["symbols_requested"],
                 "integrity_status": row["integrity_status"],
-                "integrity": json.loads(row["integrity_json"] or "{}"),
+                "integrity": integ,
                 "recent_errors": json.loads(row["errors_json"] or "[]")[:10],
             }
     _write_json(SITE_DATA_DIR / "manifest.json", manifest)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Market Radar V1.1 Full-Market Autonomous ETL Pipeline")
+    parser = argparse.ArgumentParser(description="Market Radar V2.0 Full-Market Autonomous ETL Pipeline")
     parser.add_argument("--market", choices=["tw", "us", "global", "all"], default="all")
     parser.add_argument("--force-full", action="store_true", help="Force full 2y history re-fetch")
     parser.add_argument("--backfill-days", type=int, default=60, help="Replay/matrix lookback trading days")
+    parser.add_argument("--max-1h-seconds", type=int, default=DEFAULT_MAX_1H_SECONDS, help="Per-market 1H time budget in seconds")
     parser.add_argument("--respect-schedule", action="store_true", help="Respect market close & DST guard")
     args = parser.parse_args()
 
     markets = ["tw", "us", "global"] if args.market == "all" else [args.market]
+    tax = load_taxonomy_files()
     conn = get_conn()
     try:
         for m in markets:
@@ -713,9 +857,9 @@ def main() -> int:
                     continue
                 print(f"[{m.upper()}] Schedule guard passed: {reason}")
             if m == "tw":
-                run_tw_pipeline(conn, force_full=args.force_full, history_days=args.backfill_days)
+                run_tw_pipeline(conn, tax, force_full=args.force_full, history_days=args.backfill_days, max_1h_seconds=args.max_1h_seconds)
             elif m == "us":
-                run_us_pipeline(conn, force_full=args.force_full, history_days=args.backfill_days)
+                run_us_pipeline(conn, tax, force_full=args.force_full, history_days=args.backfill_days, max_1h_seconds=args.max_1h_seconds)
             elif m == "global":
                 run_global_pipeline(conn, force_full=args.force_full)
         export_health_manifest(conn)

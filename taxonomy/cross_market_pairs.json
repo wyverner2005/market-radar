@@ -1,0 +1,209 @@
+{
+  "schema_version": "2.0",
+  "updated_at": "2026-12-23",
+  "pairs": [
+    {
+      "pair_key": "optical_cpo",
+      "label": "光通訊 / CPO 矽光子",
+      "us_concept": "us:optical_cpo",
+      "tw_concept": "tw:cpo_photonics",
+      "category": "光通訊與高速網通"
+    },
+    {
+      "pair_key": "ai_server",
+      "label": "AI 伺服器整機與機櫃",
+      "us_concept": "us:ai_server",
+      "tw_concept": "tw:ai_server",
+      "category": "AI 運算與終端"
+    },
+    {
+      "pair_key": "gpu_compute",
+      "label": "GPU 算力與晶片供應鏈",
+      "us_concept": "us:gpu_compute",
+      "tw_concept": "tw:gpu_ecosystem",
+      "category": "AI 運算與終端"
+    },
+    {
+      "pair_key": "asic_custom",
+      "label": "ASIC 客製化晶片",
+      "us_concept": "us:asic_custom",
+      "tw_concept": "tw:asic_design",
+      "category": "AI 運算與終端"
+    },
+    {
+      "pair_key": "ai_pc",
+      "label": "AI PC 與終端運算",
+      "us_concept": "us:ai_pc",
+      "tw_concept": "tw:ai_pc",
+      "category": "AI 運算與終端"
+    },
+    {
+      "pair_key": "advanced_packaging",
+      "label": "先進封裝 / CoWoS",
+      "us_concept": "us:advanced_packaging",
+      "tw_concept": "tw:cowos_packaging",
+      "category": "半導體先進製程"
+    },
+    {
+      "pair_key": "semi_equipment",
+      "label": "半導體設備",
+      "us_concept": "us:semi_equipment",
+      "tw_concept": "tw:semi_equipment",
+      "category": "半導體先進製程"
+    },
+    {
+      "pair_key": "eda_ip",
+      "label": "EDA 與矽智財 IP",
+      "us_concept": "us:eda_ip",
+      "tw_concept": "tw:silicon_ip",
+      "category": "半導體先進製程"
+    },
+    {
+      "pair_key": "semi_test",
+      "label": "半導體測試與探針介面",
+      "us_concept": "us:semi_test",
+      "tw_concept": "tw:probe_testing",
+      "category": "半導體先進製程"
+    },
+    {
+      "pair_key": "pcb_ems",
+      "label": "高階 PCB / 載板與 EMS",
+      "us_concept": "us:pcb_ems",
+      "tw_concept": "tw:pcb_rigid",
+      "category": "PCB 與高階材料"
+    },
+    {
+      "pair_key": "hbm_dram",
+      "label": "HBM 與 DRAM 記憶體",
+      "us_concept": "us:dram_hbm",
+      "tw_concept": "tw:dram",
+      "category": "記憶體與儲存"
+    },
+    {
+      "pair_key": "nand_ssd",
+      "label": "NAND Flash 與企業 SSD",
+      "us_concept": "us:nand_ssd",
+      "tw_concept": "tw:nand_flash",
+      "category": "記憶體與儲存"
+    },
+    {
+      "pair_key": "high_speed_io",
+      "label": "高速傳輸與連接器線束",
+      "us_concept": "us:high_speed_serdes",
+      "tw_concept": "tw:high_speed_io",
+      "category": "光通訊與高速網通"
+    },
+    {
+      "pair_key": "ai_networking",
+      "label": "AI 高速交換器與網通",
+      "us_concept": "us:ai_networking",
+      "tw_concept": "tw:ai_switch_network",
+      "category": "光通訊與高速網通"
+    },
+    {
+      "pair_key": "liquid_cooling",
+      "label": "液冷與資料中心散熱",
+      "us_concept": "us:liquid_cooling",
+      "tw_concept": "tw:liquid_cooling",
+      "category": "資料中心基礎設施"
+    },
+    {
+      "pair_key": "dc_power_ups",
+      "label": "AI 電源與 UPS/BBU 備援",
+      "us_concept": "us:dc_power_ups",
+      "tw_concept": "tw:ai_power_supply",
+      "category": "資料中心基礎設施"
+    },
+    {
+      "pair_key": "power_grid",
+      "label": "重電變壓器與電力電網",
+      "us_concept": "us:power_grid",
+      "tw_concept": "tw:heavy_electric",
+      "category": "能源轉型與電力"
+    },
+    {
+      "pair_key": "energy_storage",
+      "label": "儲能與電力調度",
+      "us_concept": "us:energy_storage",
+      "tw_concept": "tw:energy_storage",
+      "category": "能源轉型與電力"
+    },
+    {
+      "pair_key": "humanoid_robotics",
+      "label": "人形機器人與精密傳動",
+      "us_concept": "us:humanoid_robotics",
+      "tw_concept": "tw:humanoid_robotics",
+      "category": "機器人與自動化"
+    },
+    {
+      "pair_key": "industrial_auto",
+      "label": "工業自動化與控制器",
+      "us_concept": "us:industrial_auto",
+      "tw_concept": "tw:industrial_auto",
+      "category": "機器人與自動化"
+    },
+    {
+      "pair_key": "drones_uav",
+      "label": "無人機與低空防禦",
+      "us_concept": "us:drones_uav",
+      "tw_concept": "tw:drones_uav",
+      "category": "航太、軍工與低空"
+    },
+    {
+      "pair_key": "leo_satellite",
+      "label": "低軌衛星 LEO 通訊",
+      "us_concept": "us:leo_satellite",
+      "tw_concept": "tw:leo_satellite",
+      "category": "航太、軍工與低空"
+    },
+    {
+      "pair_key": "defense_aero",
+      "label": "國防軍工與航太",
+      "us_concept": "us:defense_primes",
+      "tw_concept": "tw:defense_aero",
+      "category": "航太、軍工與低空"
+    },
+    {
+      "pair_key": "cybersecurity",
+      "label": "資訊安全",
+      "us_concept": "us:cybersecurity",
+      "tw_concept": "tw:cybersecurity",
+      "category": "軟體、資安與金融科技"
+    },
+    {
+      "pair_key": "ev_auto",
+      "label": "電動車與供應鏈",
+      "us_concept": "us:ev_oem",
+      "tw_concept": "tw:ev_supply_chain",
+      "category": "智慧移動與車電"
+    },
+    {
+      "pair_key": "medtech",
+      "label": "高階醫療器材",
+      "us_concept": "us:medtech_surgical",
+      "tw_concept": "tw:medtech_devices",
+      "category": "精準醫療與生技"
+    },
+    {
+      "pair_key": "copper_metals",
+      "label": "銅與電力線纜",
+      "us_concept": "us:copper_mining",
+      "tw_concept": "tw:copper_cables",
+      "category": "貴金屬與戰略原物料"
+    },
+    {
+      "pair_key": "shipping",
+      "label": "航運海運",
+      "us_concept": "us:shipping_maritime",
+      "tw_concept": "tw:container_shipping",
+      "category": "前瞻科技與傳統景氣"
+    },
+    {
+      "pair_key": "airlines",
+      "label": "航空客貨運",
+      "us_concept": "us:airlines",
+      "tw_concept": "tw:airlines_travel",
+      "category": "前瞻科技與傳統景氣"
+    }
+  ]
+}
