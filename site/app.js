@@ -93,6 +93,8 @@
     matrixDays: 20,
     rrgTrail: 10,
     expandedSector: null,
+    rsMobileFiltersOpen: false,
+    rsMobileChartOpen: false,
     expandedSubFilter: "ALL",
 
     // V2.1 Concept Rotation controls (4 sub-tabs)
@@ -1256,7 +1258,7 @@
               <button class="seg-btn ${isEq ? "active" : ""}" data-rotweight="eq">等權重</button>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap sector-table-wrap">
             <table class="fin-table">
               <thead>
                 <tr>
@@ -1459,6 +1461,7 @@
         <div class="ctrl-row">
           <button class="btn primary" id="ddGoRs">前往完整 RS 圖牆 →</button>
           <button class="btn" id="ddExportTv">匯出 TradingView 清單</button>
+          <button class="btn" id="ddClose">收合 ↑</button>
         </div>
       </div>
       ${subChips}
@@ -1471,6 +1474,14 @@
         renderSectorDrilldown(container, md, sectorName);
       })
     );
+    container.querySelector("#ddClose")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const selected = document.querySelector("[data-expand-sector].selected-row");
+      const top = selected?.getBoundingClientRect().top;
+      STATE.expandedSector = null;
+      STATE.expandedSubFilter = "ALL";
+      render().then(() => { if (top < 0) document.querySelector(".sector-table-wrap")?.scrollIntoView({block:"start"}); });
+    });
     container.querySelector("#ddGoRs")?.addEventListener("click", (e) => { e.stopPropagation(); jumpToSectorWall(sectorName); });
     container.querySelector("#ddExportTv")?.addEventListener("click", (e) => { e.stopPropagation(); exportTradingViewWatchlist(filtered, `${STATE.market}_${sectorName}`); });
 
@@ -2377,10 +2388,10 @@
         </div>
       </div>
 
-      <section class="wall-toolbar">
+      <section class="wall-toolbar rs-wall-toolbar">
         <!-- Row 0: V2.1 Universe Tier & Searchable Multi-Concept Picker -->
-        <div class="wall-toolbar-row">
-          <div class="ctrl-row">
+        <div class="wall-toolbar-row rs-primary-row">
+          <div class="ctrl-row rs-scope-row">
             <div class="segmented" title="底層 RS 分數永遠以全市場母體計算，此處僅切換前端顯示範圍">
               <button class="seg-btn ${STATE.rsUniverse === "liquid" ? "active" : ""}" data-rsuniv="liquid">流動性 (${cntLiquid})</button>
               <button class="seg-btn ${STATE.rsUniverse === "all" ? "active" : ""}" data-rsuniv="all">全市場 (${cntAll})</button>
@@ -2416,7 +2427,7 @@
             </div>
           </div>
 
-          <div class="ctrl-row">
+          <div class="ctrl-row rs-search-row">
             <select id="rsSortSel">
               <option value="rs" ${STATE.rsSort === "rs" ? "selected" : ""}>排序：RS 分數</option>
               <option value="rs_d5" ${STATE.rsSort === "rs_d5" ? "selected" : ""}>排序：RS 5D 變化</option>
@@ -2433,7 +2444,8 @@
         </div>
 
         <!-- Row 1: Sector, Sub-Industry, RS Floor & 1H Toggle -->
-        <div class="wall-toolbar-row" style="border-top:1px solid var(--border);padding-top:10px">
+        <button class="btn rs-fold-toggle" type="button" data-rs-fold="filters" aria-controls="rsAdvancedFilters" aria-expanded="${STATE.rsMobileFiltersOpen}">進階篩選 <span class="rs-fold-summary">${STATE.rsFloor ? `RS≥${STATE.rsFloor}` : "全部RS"}${STATE.rsOnly1h ? " · 僅1H" : ""}${STATE.rsSector !== "ALL" || STATE.rsSub !== "ALL" ? " · 已選板塊" : ""}</span><span class="rs-fold-arrow" aria-hidden="true">⌄</span></button>
+        <div id="rsAdvancedFilters" class="wall-toolbar-row rs-fold-body ${STATE.rsMobileFiltersOpen ? "is-open" : ""}" style="border-top:1px solid var(--border);padding-top:10px">
           <div class="ctrl-row">
             <select id="rsSectorSel">
               <option value="ALL">全部 L1 板塊 (${sectors.length})</option>
@@ -2454,7 +2466,8 @@
 
         <!-- Row 2: RS Scanner V2 Layout, Timeframe, Timezone & MA Quick Bar -->
         ${STATE.rsMode === "wall" ? `
-        <div class="wall-toolbar-row" style="border-top:1px solid var(--border);padding-top:10px">
+        <button class="btn rs-fold-toggle" type="button" data-rs-fold="chart" aria-controls="rsChartLayout" aria-expanded="${STATE.rsMobileChartOpen}">圖牆設定 <span class="rs-fold-summary">${PREFS.leftTf.toUpperCase()}${PREFS.chartArrange === "single" ? "" : " / " + PREFS.rightTf.toUpperCase()} · ${PREFS.chartTheme === "cream" ? "米黃" : "深色"}</span><span class="rs-fold-arrow" aria-hidden="true">⌄</span></button>
+        <div id="rsChartLayout" class="wall-toolbar-row rs-fold-body ${STATE.rsMobileChartOpen ? "is-open" : ""}" style="border-top:1px solid var(--border);padding-top:10px">
           <div class="ctrl-row">
             <div class="control-group">
               <span>每排:</span>
@@ -2493,6 +2506,14 @@
       </section>
 
       <div id="rsContent"></div>`;
+
+    root.querySelectorAll("[data-rs-fold]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const key = btn.dataset.rsFold === "filters" ? "rsMobileFiltersOpen" : "rsMobileChartOpen";
+      STATE[key] = !STATE[key];
+      btn.setAttribute("aria-expanded", String(STATE[key]));
+      document.getElementById(btn.getAttribute("aria-controls"))?.classList.toggle("is-open", STATE[key]);
+    }));
 
     // Bind Concept Picker events (in-place search redraw for 60fps typing!)
     const bindPickerItems = () => {
@@ -2681,6 +2702,8 @@
       PREFS.chartTheme = PREFS.chartTheme === "dark" ? "cream" : "dark";
       savePrefs();
       document.getElementById("quickChartThemeBtn").textContent = PREFS.chartTheme === "cream" ? "☀️ 米黃 K線" : "🌙 深色 K線";
+      const summary = root.querySelector("[data-rs-fold=chart] .rs-fold-summary");
+      if (summary) summary.textContent = `${PREFS.leftTf.toUpperCase()}${PREFS.chartArrange === "single" ? "" : " / " + PREFS.rightTf.toUpperCase()} · ${PREFS.chartTheme === "cream" ? "米黃" : "深色"}`;
       window.MRCharts.redrawAllCanvases(PREFS);
     });
     document.getElementById("quickMaBtn")?.addEventListener("click", openChartSettingsModal);
@@ -3377,6 +3400,13 @@
   // Bootstrap & Keyboard Shortcuts
   // =========================================================================
   document.addEventListener("DOMContentLoaded", async () => {
+    const backToTop = document.getElementById("backToTop");
+    if (backToTop) {
+      const syncTopButton = () => { backToTop.hidden = window.scrollY < 420; };
+      window.addEventListener("scroll", syncTopButton, { passive: true });
+      backToTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+      syncTopButton();
+    }
     document.querySelectorAll("#navTabs .nav-btn").forEach((btn) =>
       btn.addEventListener("click", () => {
         stopReplay();
