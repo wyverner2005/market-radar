@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.0",
-  "updated_at": "2026-12-23",
+  "schema_version": "2.1",
+  "updated_at": "2026-12-24",
   "pairs": [
     {
       "pair_key": "optical_cpo",
@@ -204,6 +204,69 @@
       "us_concept": "us:airlines",
       "tw_concept": "tw:airlines_travel",
       "category": "前瞻科技與傳統景氣"
+    },
+    {
+      "pair_key": "enterprise_saas",
+      "label": "企業軟體與系統整合",
+      "us_concept": "us:vertical_saas",
+      "tw_concept": "tw:system_integration",
+      "category": "軟體、資安與金融科技"
+    },
+    {
+      "pair_key": "biotech_pharma",
+      "label": "製藥與新藥研發",
+      "us_concept": "us:pharma_biotech",
+      "tw_concept": "tw:biotech_new_drugs",
+      "category": "精準醫療與生技"
+    },
+    {
+      "pair_key": "banks_financials",
+      "label": "銀行與金融控股",
+      "us_concept": "us:money_center_banks",
+      "tw_concept": "tw:financial_holdings",
+      "category": "金融與不動產"
+    },
+    {
+      "pair_key": "real_estate_reits",
+      "label": "營建地產與 REITs",
+      "us_concept": "us:reits_real_estate",
+      "tw_concept": "tw:construction_assets",
+      "category": "金融與不動產"
+    },
+    {
+      "pair_key": "consumer_retail",
+      "label": "消費零售與通路",
+      "us_concept": "us:consumer_retail",
+      "tw_concept": "tw:retail_ecommerce",
+      "category": "消費、內需與傳產"
+    },
+    {
+      "pair_key": "food_staples",
+      "label": "食品飲料與必需消費",
+      "us_concept": "us:food_staples",
+      "tw_concept": "tw:food_beverage",
+      "category": "消費、內需與傳產"
+    },
+    {
+      "pair_key": "restaurants_leisure",
+      "label": "觀光餐飲與休閒娛樂",
+      "us_concept": "us:restaurants_leisure",
+      "tw_concept": "tw:tourism_gaming",
+      "category": "消費、內需與傳產"
+    },
+    {
+      "pair_key": "industrial_machinery",
+      "label": "工業機械與工具機",
+      "us_concept": "us:industrial_machinery",
+      "tw_concept": "tw:machine_tools",
+      "category": "航運、工業與前瞻科技"
+    },
+    {
+      "pair_key": "telecom_media",
+      "label": "電信與網通營運",
+      "us_concept": "us:telecom_media",
+      "tw_concept": "tw:telecom_networking",
+      "category": "光通訊與高速網通"
     }
   ]
 }

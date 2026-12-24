@@ -286,13 +286,71 @@ def cmd_export_pending(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_weekly_diff(args: argparse.Namespace) -> int:
+    """Output incremental weekly maintenance queue for Muse (zero full-market re-analysis)."""
+    from datetime import timedelta
+    from .config import SITE_DATA_DIR
+    from .taxonomy import load_taxonomy_files, resolve_market_concepts
+
+    tax = load_taxonomy_files()
+    cutoff_stale = (datetime.now(timezone.utc) - timedelta(days=180)).strftime("%Y-%m-%d")
+    cutoff_new = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d")
+    out: dict[str, Any] = {
+        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "markets": {},
+    }
+    for mkt in ("tw", "us"):
+        lp = SITE_DATA_DIR / f"latest_{mkt}.json"
+        cp = SITE_DATA_DIR / f"concepts_{mkt}.json"
+        if not lp.exists() or not cp.exists():
+            continue
+        latest = json.loads(lp.read_text(encoding="utf-8"))
+        cd = json.loads(cp.read_text(encoding="utf-8"))
+        stocks = latest.get("stocks", [])
+        concepts = cd.get("concepts", [])
+        # 1. RS >= 80 untagged (high liquidity first)
+        rs80_untagged = [
+            {"code": s["code"], "name": s["name"], "sector": s["sector"], "sub_industry": s.get("sub_industry", ""), "rs": s["rs"], "liquid": s.get("liquid", False)}
+            for s in stocks
+            if s.get("rs", 0) >= 80 and not s.get("concepts")
+        ]
+        rs80_untagged.sort(key=lambda x: (x["liquid"], x["rs"]), reverse=True)
+        # 2. Small / anomalous concepts (<5 or single-stock-driven)
+        anomalous = [
+            {"concept_id": c["concept_id"], "name": c["name"], "count": c["count"], "sample_tier": c.get("sample_tier"), "single_stock_driven": c.get("single_stock_driven", False)}
+            for c in concepts
+            if c["count"] < 5 or c.get("single_stock_driven")
+        ]
+        # 3. Stale curated memberships (>180 days since update)
+        stale = [
+            {"code": m["code"], "concept_id": m["concept_id"], "updated_at": m.get("updated_at", "")}
+            for m in tax["memberships"].get(mkt, [])
+            if not m.get("effective_to") and (m.get("updated_at") or "2020-01-01") < cutoff_stale
+        ]
+        # 4. Candidate ETF memberships awaiting promotion/dismissal
+        _, _, cands = resolve_market_concepts(mkt, tax, stocks, latest.get("as_of_date", cutoff_new))
+        out["markets"][mkt] = {
+            "as_of_date": latest.get("as_of_date", ""),
+            "rs80_untagged_total": len(rs80_untagged),
+            "rs80_untagged_top30": rs80_untagged[:30],
+            "small_or_anomalous_concepts": anomalous,
+            "stale_memberships_count": len(stale),
+            "stale_memberships_sample": stale[:20],
+            "candidate_etf_count": len(cands),
+            "candidate_etf_sample": cands[:30],
+        }
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
-    p = argparse.ArgumentParser(description="Market Radar V2.0 Taxonomy CLI")
+    p = argparse.ArgumentParser(description="Market Radar V2.1 Taxonomy CLI")
     p.add_argument("--actor", default="human", help="Actor recorded in audit log (human | muse_weekly)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("validate")
     sub.add_parser("export-pending")
+    sub.add_parser("weekly-diff")
 
     p_ac = sub.add_parser("add-concept")
     p_ac.add_argument("--concept-id", required=True)
@@ -335,6 +393,7 @@ def main() -> int:
         "add-member": cmd_add_member,
         "remove-member": cmd_remove_member,
         "export-pending": cmd_export_pending,
+        "weekly-diff": cmd_weekly_diff,
     }
     return handlers[args.cmd](args)
 

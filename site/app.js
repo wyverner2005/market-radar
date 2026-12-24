@@ -12,6 +12,7 @@
 
   const PREFS_KEY = "market_radar_prefs_v11";
   const WATCHLIST_KEY = "mr_watchlist_v1";
+  const STARRED_CONCEPTS_KEY = "mr_starred_concepts_v1";
   const CUSTOM_GROUPS_KEY = "mr_custom_groups_v1";
 
   const DEFAULT_PREFS = {
@@ -34,6 +35,8 @@
     visibleBars: 96,        // Verbatim RS Scanner V2 VISIBLE_CANDLES = 96
     pageTheme: "dark",      // dark | light
     lastMarket: "tw",       // tw | us
+    highlightsCollapsed: false, // V2.1 daily rotation highlights collapse memory
+    conceptMode: "compact",     // compact (default) | detail
   };
 
   function loadPrefs() {
@@ -45,6 +48,8 @@
         ...DEFAULT_PREFS,
         ...saved,
         showSuddenVol: saved.showSuddenVol !== false,
+        highlightsCollapsed: Boolean(saved.highlightsCollapsed),
+        conceptMode: saved.conceptMode === "detail" ? "detail" : "compact",
         mult1: validMults ? saved.mult1 : DEFAULT_PREFS.mult1,
         mult2: validMults ? saved.mult2 : DEFAULT_PREFS.mult2,
         maPeriods: Array.isArray(saved.maPeriods) && saved.maPeriods.length === 3 ? saved.maPeriods : [...DEFAULT_PREFS.maPeriods],
@@ -90,14 +95,19 @@
     expandedSector: null,
     expandedSubFilter: "ALL",
 
-    // V2.0 Concept Rotation controls
+    // V2.1 Concept Rotation controls (4 sub-tabs)
+    conceptTab: "rank",        // rank | heatmap | pairs | favorites
     conceptStateFilter: "ALL",
     conceptCategory: "ALL",
     conceptSearch: "",
-    conceptSort: { key: "rank", asc: true },
+    conceptSort: { key: "sort_rank", asc: true },
+    conceptShowSmall: false,   // <5 members hidden from main rank by default
+    conceptExpanded: new Set(),
+    conceptMobileFiltersOpen: false,
     conceptHmMetric: "avg_rs",
     conceptHmDays: 20,
-    conceptShowHm: true,
+    pairCatFilter: "ALL",
+    pairHintFilter: "ALL",
 
     // RS Ranking controls
     rsMode: "wall",
@@ -108,6 +118,7 @@
     rsConcepts: [],            // multi-select concept_ids
     rsConceptMode: "OR",       // OR | AND
     rsUncategorized: false,
+    rsUncatRs80: false,        // V2.1 quick RS>=80 uncategorized filter
     conceptPickerOpen: false,
     conceptPickerSearch: "",
     conceptPickerCollapsed: new Set(),
@@ -136,6 +147,7 @@
 
     // User lists
     watchlist: new Set(JSON.parse(localStorage.getItem(WATCHLIST_KEY) || "[]")),
+    starredConcepts: new Set(JSON.parse(localStorage.getItem(STARRED_CONCEPTS_KEY) || "[]")),
     customGroups: JSON.parse(localStorage.getItem(CUSTOM_GROUPS_KEY) || "[]"),
   };
 
@@ -215,8 +227,42 @@
   }
 
   function stateTag(st) {
-    const map = { "持續領先": "lead", "新興強勢": "emerge", "加速轉強": "emerge", "動能加速": "gold", "強勢轉弱": "weak", "持續落後": "weak" };
+    const map = {
+      "族群萌芽": "early",
+      "持續領先": "lead",
+      "新興強勢": "emerge",
+      "加速轉強": "emerge",
+      "動能加速": "gold",
+      "強勢轉弱": "weak",
+      "持續落後": "weak",
+      "樣本不足": "insuff",
+    };
     return `<span class="tag ${map[st] || ""}">${esc(st || "區間整理")}</span>`;
+  }
+
+  function toggleStarConcept(conceptId) {
+    if (STATE.starredConcepts.has(conceptId)) STATE.starredConcepts.delete(conceptId);
+    else STATE.starredConcepts.add(conceptId);
+    try { localStorage.setItem(STARRED_CONCEPTS_KEY, JSON.stringify([...STATE.starredConcepts])); } catch (_) {}
+  }
+
+  function renderSpark20SVG(vals, width = 76, height = 22) {
+    if (!Array.isArray(vals) || vals.length < 2) return `<span class="muted">—</span>`;
+    const min = Math.min(...vals, 30);
+    const max = Math.max(...vals, 70);
+    const span = Math.max(8, max - min);
+    const pts = vals.map((v, i) => {
+      const x = ((i / (vals.length - 1)) * (width - 4) + 2).toFixed(1);
+      const y = (height - 3 - ((v - min) / span) * (height - 6)).toFixed(1);
+      return `${x},${y}`;
+    });
+    const delta = vals[vals.length - 1] - vals[0];
+    const stroke = delta >= 3 ? "#34d399" : delta <= -3 ? "#f87171" : "#94a3b8";
+    const lastPt = pts[pts.length - 1].split(",");
+    return `<svg class="spark20-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-label="近20日RS趨勢">
+      <polyline fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(" ")}"/>
+      <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="2.2" fill="${stroke}"/>
+    </svg>`;
   }
 
   function heatBg(val, maxAbs = 3.5) {
@@ -450,12 +496,14 @@
       STATE.sectorWallOrigin = {
         view: STATE.view,
         market: STATE.market,
+        conceptTab: STATE.conceptTab,
         scrollY: window.scrollY,
         filters: {
           rsSector: STATE.rsSector,
           rsSub: STATE.rsSub,
           rsConcepts: [...STATE.rsConcepts],
           rsUncategorized: STATE.rsUncategorized,
+          rsUncatRs80: STATE.rsUncatRs80,
           rsUniverse: STATE.rsUniverse,
           rsMode: STATE.rsMode,
           rsWallLimit: STATE.rsWallLimit,
@@ -471,6 +519,7 @@
     STATE.rsSub = "ALL";
     STATE.rsConcepts = [];
     STATE.rsUncategorized = false;
+    STATE.rsUncatRs80 = false;
     STATE.rsMode = "wall";
     STATE.rsWallLimit = 16;
     STATE.view = "rs";
@@ -490,6 +539,7 @@
     STATE.rsSub = "ALL";
     STATE.rsConcepts = [conceptId];
     STATE.rsUncategorized = false;
+    STATE.rsUncatRs80 = false;
     STATE.rsUniverse = "all"; // ensure all concept members are visible
     STATE.rsMode = "wall";
     STATE.rsWallLimit = 16;
@@ -503,7 +553,13 @@
   async function returnFromSectorWall() {
     const origin = STATE.sectorWallOrigin;
     STATE.sectorWallOrigin = null;
-    if (origin && origin.market === STATE.market) {
+    if (origin) {
+      if (origin.market && origin.market !== STATE.market && (origin.market === "tw" || origin.market === "us")) {
+        STATE.market = origin.market;
+        PREFS.lastMarket = origin.market;
+        savePrefs();
+      }
+      if (origin.conceptTab) STATE.conceptTab = origin.conceptTab;
       Object.assign(STATE, origin.filters);
       STATE.view = origin.view;
       await render();
@@ -513,6 +569,7 @@
       STATE.rsSub = "ALL";
       STATE.rsConcepts = [];
       STATE.rsUncategorized = false;
+      STATE.rsUncatRs80 = false;
       STATE.rsWallLimit = 16;
       STATE.rsTablePage = 1;
       await render();
@@ -715,31 +772,71 @@
   function openIntegrityModal() {
     const m = STATE.manifest;
     if (!m) return;
+
+    const freshLabels = {
+      twse_tpex_daily: "上市櫃日行情",
+      t86_institutional: "三大法人",
+      yahoo_daily_1d: "日線行情",
+      tpex_industry_chain: "櫃買產業價值鏈",
+      nasdaq_nyse_directory: "美股交易所母表",
+      us_thematic_etfs: "18 檔主題 ETF 持股",
+      unified_taxonomy: "共用概念資料庫",
+    };
+
     const rows = ["tw", "us", "global"]
       .map((k) => {
         const info = m.markets[k];
         if (!info) return "";
-        const label = k === "tw" ? "台灣市場 (TWSE / TPEx 全普通股)" : k === "us" ? "美國市場 (NYSE / NASDAQ / AMEX 全普通股)" : "全球跨資產";
+        const label = k === "tw" ? "台股全市場（上市＋上櫃普通股）" : k === "us" ? "美股全市場（NYSE / NASDAQ / AMEX 普通股）" : "全球跨資產";
         const tzFmt = window.MRCharts.formatDateTimeInTZ(info.updated_at_utc, PREFS.timezone, k === "global" ? "us" : k);
+        const dh = info.data_health || info.integrity?.data_health || null;
         const c3d = info.coverage_3d || info.integrity?.coverage_3d || null;
-        const c3dHtml = c3d && c3d.universe_coverage ? `
-          <div class="cov3d-grid" style="padding:12px 14px 2px">
-            <div class="cov3d-box">
-              <div class="cov3d-lbl">① 市場涵蓋率 (Universe Coverage)</div>
-              <div class="cov3d-val num pos">${c3d.universe_coverage.pct}%</div>
-              <div class="cov3d-sub num">${c3d.universe_coverage.count} / ${c3d.universe_coverage.official_eligible} 檔普通股</div>
+
+        let healthGridHtml = "";
+        if (dh && k !== "global") {
+          const sf = dh.source_freshness || {};
+          const freshBadges = Object.entries(sf)
+            .filter(([, v]) => v)
+            .map(([sk, sv]) => `<span><strong>${esc(freshLabels[sk] || sk)}：</strong><span class="mono">${esc(sv)}</span></span>`)
+            .join("");
+          healthGridHtml = `
+            <div class="health-kpi-grid">
+              <div class="health-kpi-box">
+                <div class="health-kpi-lbl">官方母體 / 普通股</div>
+                <div class="health-kpi-val num">${(dh.official_eligible_count || 0).toLocaleString()}</div>
+                <div class="health-kpi-sub num">原始掛牌 ${(dh.official_raw_count || dh.official_eligible_count || 0).toLocaleString()}</div>
+              </div>
+              <div class="health-kpi-box">
+                <div class="health-kpi-lbl">日線 RS 有效 / 完整率</div>
+                <div class="health-kpi-val num pos">${dh.price_completeness_pct}%</div>
+                <div class="health-kpi-sub num">${(dh.rs_valid_count || 0).toLocaleString()} 檔（新上市 ${dh.new_listing_count || 0}｜停牌 ${dh.suspended_or_stale_count || 0}｜失敗 ${dh.download_failed_count || 0}）</div>
+              </div>
+              <div class="health-kpi-box">
+                <div class="health-kpi-lbl">1H K 線涵蓋率</div>
+                <div class="health-kpi-val num gold">RS≥80: ${dh.h1_rs80_pct}%</div>
+                <div class="health-kpi-sub num">全體 ${dh.h1_coverage_pct}%（${(dh.h1_count || 0).toLocaleString()} 檔）</div>
+              </div>
+              <div class="health-kpi-box">
+                <div class="health-kpi-lbl">次產業 / 概念涵蓋率</div>
+                <div class="health-kpi-val num">${dh.l2_real_coverage_pct}% / ${dh.l3_concept_coverage_pct}%</div>
+                <div class="health-kpi-sub num">L2 ${(dh.l2_real_count || 0).toLocaleString()}｜L3 ${(dh.l3_tagged_count || 0).toLocaleString()} 檔</div>
+              </div>
+              <div class="health-kpi-box">
+                <div class="health-kpi-lbl">RS≥80 未分類個股</div>
+                <div class="health-kpi-val num ${(dh.rs80_untagged_count || 0) > 0 ? "gold" : "pos"}">${dh.rs80_untagged_count || 0}</div>
+                <div class="health-kpi-sub num">RS≥80 共 ${dh.rs80_total || 0} 檔 · ${dh.concepts_total || 0} 概念</div>
+              </div>
             </div>
-            <div class="cov3d-box">
-              <div class="cov3d-lbl">② 行情完整率 (Price Completeness)</div>
-              <div class="cov3d-val num">${c3d.price_completeness.pct}%</div>
-              <div class="cov3d-sub num">${c3d.price_completeness.succeeded} 檔有效（新上市&lt;25日 ${c3d.price_completeness.too_new} 檔）</div>
-            </div>
-            <div class="cov3d-box">
-              <div class="cov3d-lbl">③ 1H 分時涵蓋率 (全體 / RS≥80)</div>
-              <div class="cov3d-val num gold">RS≥80: ${c3d.h1_coverage.rs80_pct}%</div>
-              <div class="cov3d-sub num">全體 ${c3d.h1_coverage.pct}% (${c3d.h1_coverage.count} / ${c3d.h1_coverage.total})</div>
-            </div>
-          </div>` : "";
+            ${freshBadges ? `<div class="freshness-strip">${freshBadges}</div>` : ""}`;
+        } else if (c3d && c3d.universe_coverage) {
+          healthGridHtml = `
+            <div class="cov3d-grid" style="padding:12px 14px 2px">
+              <div class="cov3d-box"><div class="cov3d-lbl">市場涵蓋率</div><div class="cov3d-val num pos">${c3d.universe_coverage.pct}%</div><div class="cov3d-sub num">${c3d.universe_coverage.count} / ${c3d.universe_coverage.official_eligible}</div></div>
+              <div class="cov3d-box"><div class="cov3d-lbl">日線完整率</div><div class="cov3d-val num">${c3d.price_completeness.pct}%</div><div class="cov3d-sub num">${c3d.price_completeness.succeeded} 檔有效</div></div>
+              <div class="cov3d-box"><div class="cov3d-lbl">1H 涵蓋率</div><div class="cov3d-val num gold">RS≥80: ${c3d.h1_coverage.rs80_pct}%</div><div class="cov3d-sub num">全體 ${c3d.h1_coverage.pct}%</div></div>
+            </div>`;
+        }
+
         const checks = (info.integrity?.checks || [])
           .map(
             (c) => `<tr>
@@ -755,11 +852,11 @@
               <div class="panel-title">
                 <span class="dot ${(info.integrity_status || "PASS").toLowerCase()}"></span>
                 ${label}
-                <span class="tag">收盤基準日 ${esc(info.as_of_date)}</span>
+                <span class="tag">收盤基準 ${esc(info.as_of_date)}</span>
               </div>
               <span class="subtext mono">更新：${esc(tzFmt)} (${window.MRCharts.tzShortLabel(PREFS.timezone, k === "global" ? "us" : k)})</span>
             </div>
-            ${c3dHtml}
+            ${healthGridHtml}
             <div class="table-wrap">
               <table class="fin-table">
                 <thead><tr><th class="left">檢查項目</th><th>實測值</th><th class="center">狀態</th></tr></thead>
@@ -770,18 +867,49 @@
       })
       .join("");
 
+    // Favorites -> Backend 1H P1 priority sync helper
+    const twFavs = [...STATE.watchlist].filter((x) => x.startsWith("tw:")).map((x) => x.slice(3)).sort();
+    const usFavs = [...STATE.watchlist].filter((x) => x.startsWith("us:")).map((x) => x.slice(3)).sort();
+    const favSyncHtml = `
+      <div class="panel" style="margin-top:10px">
+        <div class="panel-head">
+          <div class="panel-title">收藏個股 1H 優先抓取同步</div>
+          <div class="ctrl-row">
+            <button class="btn sm primary" id="copyWatchlistPriorityBtn">複製收藏清單</button>
+            <a class="btn sm" href="https://github.com/wyverner2005/market-radar/edit/main/taxonomy/watchlist_priority.json" target="_blank" rel="noopener">開啟 GitHub 同步 ↗</a>
+          </div>
+        </div>
+        <div class="panel-body" style="font-size:13px;color:var(--text-2);line-height:1.6">
+          目前瀏覽器已收藏台股 <strong>${twFavs.length}</strong> 檔、美股 <strong>${usFavs.length}</strong> 檔。由於收藏存於本機瀏覽器，若希望每日盤後排程優先補齊收藏股的 1H 分時 K 線，可點「複製收藏清單」後貼至優先清單即可生效。
+        </div>
+      </div>`;
+
     openModal(
-      "資料日期、三維覆蓋率與系統說明 (V2.0)",
-      `${rows}
+      "資料健康度與更新狀態",
+      `${rows}${favSyncHtml}
        <div class="footnote">
-         <strong>Market Radar V2.0 全市場母體與口徑說明：</strong><br>
-         • <strong>台股全市場母體</strong>：完整納入 TWSE 上市 + TPEx 上櫃全部 4 碼普通股（排除 ETF/ETN/權證/TDR/特別股，共 <strong>${STATE.data.tw?.universe_count || "1,900+"} 檔</strong>），取消 ETL 端成交額截斷；流動性與市值篩選改由前端自由切換。<br>
-         • <strong>美股全市場母體</strong>：整合 Nasdaq Trader 官方母表（NYSE / NASDAQ / NYSE American）＋ S&amp;P 1500 GICS 覆蓋層，排除 ETF/權證/SPAC/特別股，涵蓋 <strong>${STATE.data.us?.universe_count || "5,000+"} 檔</strong>營運普通股。<br>
-         • <strong>L1 / L2 / L3 三層分類</strong>：L1 正式板塊嚴格互斥（成交額占比加總 100%）；L2 反映主營次產業；L3 概念族群來自獨立版本化資料庫 <code>taxonomy/</code>（台股 ${STATE.data.tw?.concept_index?.length || 60}+ / 美股 ${STATE.data.us?.concept_index?.length || 60}+ 族群），允許個股多重歸屬且採嚴格 Point-in-Time 有效期間防歷史回放偏誤。<br>
-         • <strong>32 分片與動態 1H 佇列</strong>：全市場皆具 220 日還原日線（32 分片按需載入）；1H 分時依 <code>P1 收藏 → P2 RS≥80 → P3 RS急升 → P4 新興概念 → P5 流動性</code> 動態優先更新並保留 3 日快取，絕不靜默排除無 1H 個股。<br>
-         • <strong>自主運作</strong>：純 Python 3.12 標準庫 + SQLite 增量快取 + GitHub Actions 盤後分市場排程（零日常 LLM 消耗）。
+         <strong>口徑與品質說明：</strong><br>
+         • 全市場日線 RS 皆以完整上市櫃／美股普通股母體計算，流動性與市值僅作為前端檢視篩選，不影響底層相對強度排名。<br>
+         • 概念族群允許多重歸屬，成交額占比皆為該族群獨立占全市場比例，不可跨族群加總，亦不可直接解讀為資金淨流入；變化量單位為百分點（pp）。<br>
+         • 成分股低於 5 檔之族群標記為「樣本不足」，預設不列入主要排行榜排名，避免小樣本雜訊干擾。
        </div>`
     );
+
+    document.getElementById("copyWatchlistPriorityBtn")?.addEventListener("click", async () => {
+      const payload = JSON.stringify({
+        updated_at: new Date().toISOString().slice(0, 10),
+        note: "Synced from browser favorites for P1 dynamic 1H priority queue",
+        tw: twFavs,
+        us: usFavs,
+      }, null, 2);
+      try {
+        await navigator.clipboard.writeText(payload);
+        const btn = document.getElementById("copyWatchlistPriorityBtn");
+        if (btn) btn.textContent = "✓ 已複製收藏 JSON";
+      } catch (_) {
+        prompt("請複製以下收藏清單內容：", payload);
+      }
+    });
   }
 
   // =========================================================================
@@ -1367,112 +1495,418 @@
       return;
     }
 
+    const stockByCode = new Map(md.stocks.map((s) => [s.code, s]));
+    const conceptById = new Map(allConcepts.map((c) => [c.concept_id, c]));
+    const mainConcepts = allConcepts.filter((c) => c.main_rank_eligible !== false && (c.count || 0) >= 5);
+    const smallCount = allConcepts.length - mainConcepts.length;
+    const starredInMarket = allConcepts.filter((c) => STATE.starredConcepts.has(c.concept_id));
+    const pairs = alphaData?.cross_market_pairs || [];
+
+    // Full-member reverse stock search index (Fixes V2.0 leaders-only search bug!)
+    const q = STATE.conceptSearch.trim().toLowerCase();
+    const matchedStocksByQuery = [];
+    const matchedConceptIdsByStock = new Set();
+    if (q) {
+      for (const s of md.stocks) {
+        if (s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)) {
+          if (s.concepts && s.concepts.length) {
+            matchedStocksByQuery.push(s);
+            s.concepts.forEach((cid) => matchedConceptIdsByStock.add(cid));
+          }
+        }
+      }
+      // Also check concept.members directly in case stock.concepts omitted small/edge entries
+      for (const c of allConcepts) {
+        for (const code of (c.members || [])) {
+          const st = stockByCode.get(code);
+          if (code.toLowerCase().includes(q) || (st && st.name.toLowerCase().includes(q))) {
+            matchedConceptIdsByStock.add(c.concept_id);
+          }
+        }
+      }
+    }
+
+    const matchesSearch = (c) => {
+      if (!q) return true;
+      const aliasesStr = (c.aliases || []).join(" ");
+      const hay = `${c.name} ${c.name_en || ""} ${aliasesStr} ${c.category} ${c.concept_id}`.toLowerCase();
+      if (hay.includes(q)) return true;
+      return matchedConceptIdsByStock.has(c.concept_id);
+    };
+
     const categories = [...new Set(allConcepts.map((c) => c.category))];
     const stateDefs = [
-      { key: "持續領先", label: "持續領先", en: "Leading", cls: "st-lead" },
-      { key: "新興強勢", label: "新興強勢", en: "Emerging", cls: "st-emerge" },
-      { key: "動能加速", label: "動能加速", en: "Accelerating", cls: "st-accel" },
-      { key: "強勢轉弱", label: "強勢轉弱", en: "Weakening", cls: "st-weak" },
+      { key: "族群萌芽", label: "族群萌芽", cls: "st-early", tip: "尚未進榜首但內部多檔同步轉強（RS、排名、>20MA、擴散度同步改善）" },
+      { key: "持續領先", label: "持續領先", cls: "st-lead", tip: "持續維持前段排名且高 RS 共識" },
+      { key: "新興強勢", label: "新興強勢", cls: "st-emerge", tip: "近 20 日由中後段推進至前段強勢區" },
+      { key: "動能加速", label: "動能加速", cls: "st-accel", tip: "近 5 日 RS 或排名顯著加速上升" },
+      { key: "強勢轉弱", label: "強勢轉弱", cls: "st-weak", tip: "原處強勢區但近 5 日動能明顯回落" },
     ];
 
-    const stateCardsHtml = stateDefs
-      .map((sd) => {
-        const matched = allConcepts.filter((c) => c.state === sd.key);
-        const topNames = matched.slice(0, 3).map((c) => c.name).join(" · ") || "—";
-        const isActive = STATE.conceptStateFilter === sd.key;
-        return `<div class="concept-state-card ${sd.cls} ${isActive ? "active" : ""}" data-cstate="${sd.key}">
-          <div class="concept-state-head">
-            <span class="concept-state-title">${sd.label} <span class="subtext">${sd.en}</span></span>
-            <span class="concept-state-count num">${matched.length}</span>
-          </div>
-          <div class="concept-state-preview" title="${esc(topNames)}">${esc(topNames)}</div>
-        </div>`;
-      })
-      .join("");
+    const poolBase = STATE.conceptTab === "favorites"
+      ? starredInMarket
+      : (STATE.conceptShowSmall || Boolean(q))
+      ? allConcepts
+      : mainConcepts;
 
-    const catPillsHtml = [
-      `<button class="cat-pill ${STATE.conceptCategory === "ALL" ? "active" : ""}" data-ccat="ALL">全部大類 (${allConcepts.length})</button>`,
-      ...categories.map((cat) => {
-        const cnt = allConcepts.filter((c) => c.category === cat).length;
-        return `<button class="cat-pill ${STATE.conceptCategory === cat ? "active" : ""}" data-ccat="${esc(cat)}">${esc(cat)} (${cnt})</button>`;
-      }),
-    ].join("");
-
-    const q = STATE.conceptSearch.trim().toLowerCase();
-    const filtered = allConcepts.filter((c) => {
-      if (STATE.conceptStateFilter !== "ALL" && c.state !== STATE.conceptStateFilter) return false;
-      if (STATE.conceptCategory !== "ALL" && c.category !== STATE.conceptCategory) return false;
-      if (q) {
-        const hay = `${c.name} ${c.category} ${c.concept_id} ${(c.leaders || []).map((l) => `${l.code} ${l.name}`).join(" ")}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+    const filtered = poolBase.filter((c) => {
+      if (STATE.conceptTab === "rank") {
+        if (STATE.conceptStateFilter !== "ALL" && c.state !== STATE.conceptStateFilter) return false;
+        if (STATE.conceptCategory !== "ALL" && c.category !== STATE.conceptCategory) return false;
+      } else if (STATE.conceptTab === "heatmap") {
+        if (STATE.conceptCategory !== "ALL" && c.category !== STATE.conceptCategory) return false;
       }
-      return true;
+      return matchesSearch(c);
     });
 
     const sk = STATE.conceptSort.key;
     const asc = STATE.conceptSort.asc;
     filtered.sort((a, b) => {
+      // Keep insufficient samples below ranked items when sorting by default rank
+      if (sk === "sort_rank" || sk === "rank") {
+        const ea = a.main_rank_eligible !== false ? 0 : 1;
+        const eb = b.main_rank_eligible !== false ? 0 : 1;
+        if (ea !== eb) return ea - eb;
+        const ra = a.sort_rank ?? a.rank ?? 999;
+        const rb = b.sort_rank ?? b.rank ?? 999;
+        return asc ? ra - rb : rb - ra;
+      }
       const va = a[sk];
       const vb = b[sk];
       if (typeof va === "string") return asc ? va.localeCompare(vb) : vb.localeCompare(va);
-      return asc ? (va ?? 0) - (vb ?? 0) : (vb ?? 0) - (va ?? 0);
+      return asc ? (va ?? -999) - (vb ?? -999) : (vb ?? -999) - (va ?? -999);
     });
 
-    const th = (key, label, align = "") =>
-      `<th class="${align} ${sk === key ? "sorted" : ""}" data-csort="${key}">${label}${sk === key ? (asc ? " ▲" : " ▼") : ""}</th>`;
+    // Helper: open K-line lightbox directly for a clicked leader stock inside a concept
+    const openLeaderLightbox = (conceptId, stockCode) => {
+      const c = conceptById.get(conceptId);
+      const memCodes = c ? (c.members || []) : [stockCode];
+      const items = memCodes.map((code) => stockByCode.get(code)).filter(Boolean).sort((a, b) => b.rs - a.rs);
+      const idx = Math.max(0, items.findIndex((s) => s.code === stockCode));
+      if (items.length) openLightbox(items, idx, null, STATE.market);
+    };
 
-    const tableRows = filtered
-      .map((c) => {
-        const diffCls = c.diffusion_score >= 68 ? "high" : c.diffusion_score < 42 ? "low" : "";
-        const leaderHtml = (c.leaders || [])
-          .slice(0, 3)
-          .map((ld) => `<span class="leader-chip ${ld.breakout ? "bo" : ""}" title="${esc(ld.name)} RS ${ld.rs} / 5D ${ld.ret_5d >= 0 ? "+" : ""}${ld.ret_5d}%${ld.breakout ? "（近52W突破）" : ""}">
+    const tooltipDisclaimer = cd.disclaimer || "概念族群允許多重歸屬，成交額占比皆為獨立占全市場比例，不可跨族群加總，亦非資金淨流入；變化量單位為百分點（pp）。成分股少於 5 檔標記為樣本不足，預設不列入主榜排名。";
+
+    // Sub-tabs Bar (4 Sub-Tabs: 概念排行榜 | 輪動熱力圖 | 台美股連動 | 收藏族群)
+    const subtabsHtml = `
+      <div class="subtabs-bar">
+        <div class="subtabs-list" role="tablist">
+          <button class="subtab-btn ${STATE.conceptTab === "rank" ? "active" : ""}" data-ctab="rank">概念排行榜 <span class="subtab-cnt">${mainConcepts.length}</span></button>
+          <button class="subtab-btn ${STATE.conceptTab === "heatmap" ? "active" : ""}" data-ctab="heatmap">輪動熱力圖</button>
+          <button class="subtab-btn ${STATE.conceptTab === "pairs" ? "active" : ""}" data-ctab="pairs">台美股連動 <span class="subtab-cnt">${pairs.length}</span></button>
+          <button class="subtab-btn ${STATE.conceptTab === "favorites" ? "active" : ""}" data-ctab="favorites">★ 收藏族群 <span class="subtab-cnt">${starredInMarket.length}</span></button>
+        </div>
+        <div class="ctrl-row" style="padding-bottom:6px">
+          <span class="subtext mono">${STATE.market === "tw" ? "台股" : "美股"} · ${esc(cd.as_of_date || md.as_of_date)}</span>
+          <span class="info-tip" title="${esc(tooltipDisclaimer)}">?</span>
+        </div>
+      </div>`;
+
+    // Collapsible Daily Rotation Highlights Strip (3-5 rule-based bullets, shown on Leaderboard tab)
+    const highlights = cd.highlights || [];
+    const highlightsHtml = (STATE.conceptTab === "rank" && highlights.length) ? `
+      <section class="highlights-box">
+        <div class="highlights-head" id="toggleHighlightsBtn">
+          <span class="highlights-title">
+            <span>今日輪動重點</span>
+            <span class="tag">${highlights.length} 則</span>
+            <span class="subtext" style="font-weight:400">點擊直達族群圖牆</span>
+          </span>
+          <span class="subtext">${PREFS.highlightsCollapsed ? "展開 ▾" : "收合 ▴"}</span>
+        </div>
+        ${PREFS.highlightsCollapsed ? "" : `
+        <div class="highlights-list">
+          ${highlights.map((h) => `
+            <div class="hl-row" data-open-concept="${esc(h.concept_id)}" title="點擊開啟「${esc(h.name)}」雙週期圖牆">
+              <span class="hl-dir ${h.direction === "down" ? "down" : "up"}">${h.direction === "down" ? "↓" : "↑"}</span>
+              <span class="hl-name">${esc(h.name)}</span>
+              <span class="hl-sep">｜</span>
+              <span class="hl-text">${esc(h.summary)}</span>
+            </div>`).join("")}
+        </div>`}
+      </section>` : "";
+
+    // Reverse stock match banner (when user searches a stock code or stock name!)
+    const reverseBannerHtml = (q && matchedStocksByQuery.length > 0 && (STATE.conceptTab === "rank" || STATE.conceptTab === "favorites")) ? `
+      <div class="reverse-match-bar">
+        <span>個股反查命中：</span>
+        ${matchedStocksByQuery.slice(0, 4).map((s) => `
+          <span class="leader-chip clickable-stock" data-direct-stock="${esc(s.code)}" title="點擊檢視 ${esc(s.code)} ${esc(s.name)} K線">
+            <strong class="mono">${esc(s.code)}</strong> ${esc(s.name)}
+            <span class="subtext">(${(s.concepts || []).length} 概念)</span>
+          </span>`).join("")}
+        ${matchedStocksByQuery.length > 4 ? `<span class="subtext">等共 ${matchedStocksByQuery.length} 檔</span>` : ""}
+      </div>` : "";
+
+    // Build shared Leaderboard table + Mobile cards (used by both `rank` and `favorites` tabs)
+    const buildLeaderboardContent = () => {
+      const isDetail = PREFS.conceptMode === "detail";
+      const th = (key, label, align = "", title = "") =>
+        `<th class="${align} ${sk === key ? "sorted" : ""}" data-csort="${key}" ${title ? `title="${esc(title)}"` : ""}>${label}${sk === key ? (asc ? " ▲" : " ▼") : ""}</th>`;
+
+      const statePillsHtml = STATE.conceptTab === "rank" ? `
+        <div class="state-pill-bar">
+          <button class="state-pill ${STATE.conceptStateFilter === "ALL" ? "active" : ""}" data-cstate="ALL">全部 <span class="cnt">${mainConcepts.length}</span></button>
+          ${stateDefs.map((sd) => {
+            const cnt = mainConcepts.filter((c) => c.state === sd.key).length;
+            return `<button class="state-pill ${sd.cls} ${STATE.conceptStateFilter === sd.key ? "active" : ""}" data-cstate="${sd.key}" title="${esc(sd.tip)}">${sd.label} <span class="cnt">${cnt}</span></button>`;
+          }).join("")}
+        </div>` : "";
+
+      const toolbarHtml = STATE.conceptTab === "rank" ? `
+        <div class="concept-toolbar">
+          <div class="concept-toolbar-left">
+            <input type="search" id="conceptSearchInput" placeholder="搜尋概念／別名／個股代號反查..." value="${esc(STATE.conceptSearch)}" style="width:240px"/>
+            <button class="btn sm mobile-filter-toggle" id="toggleMobileFiltersBtn">${STATE.conceptMobileFiltersOpen ? "收合篩選 ▴" : "篩選與排序 ▾"}</button>
+            <div class="concept-mobile-filters ${STATE.conceptMobileFiltersOpen ? "open" : ""}">
+              <select id="conceptCatSel" style="max-width:170px">
+                <option value="ALL">全部大類 (${categories.length})</option>
+                ${categories.map((cat) => `<option value="${esc(cat)}" ${STATE.conceptCategory === cat ? "selected" : ""}>${esc(cat)} (${allConcepts.filter((c) => c.category === cat).length})</option>`).join("")}
+              </select>
+              <select id="conceptSortSel" title="快速排序">
+                <option value="sort_rank:asc" ${sk === "sort_rank" && asc ? "selected" : ""}>排序：綜合排名</option>
+                <option value="avg_rs:desc" ${sk === "avg_rs" && !asc ? "selected" : ""}>排序：平均 RS 高→低</option>
+                <option value="rs_delta_5d:desc" ${sk === "rs_delta_5d" && !asc ? "selected" : ""}>排序：5D RS 變化</option>
+                <option value="rank_delta_5d:desc" ${sk === "rank_delta_5d" && !asc ? "selected" : ""}>排序：5D 排名進步</option>
+                <option value="early_rotation_score:desc" ${sk === "early_rotation_score" && !asc ? "selected" : ""}>排序：族群萌芽評分</option>
+                <option value="diffusion_score:desc" ${sk === "diffusion_score" && !asc ? "selected" : ""}>排序：動能擴散度</option>
+                <option value="turnover_delta_5d:desc" ${sk === "turnover_delta_5d" && !asc ? "selected" : ""}>排序：成交額占比變化</option>
+                <option value="breakout_count:desc" ${sk === "breakout_count" && !asc ? "selected" : ""}>排序：突破家數</option>
+              </select>
+              ${smallCount > 0 ? `<button class="btn sm ${STATE.conceptShowSmall ? "primary" : ""}" id="toggleSmallConceptsBtn" title="顯示成分股少於 5 檔之小型觀測概念">${STATE.conceptShowSmall ? "隱藏" : "含"}樣本不足 (${smallCount})</button>` : ""}
+              ${(STATE.conceptStateFilter !== "ALL" || STATE.conceptCategory !== "ALL" || STATE.conceptSearch) ? `<button class="btn sm" id="conceptResetBtn">✕ 清除</button>` : ""}
+            </div>
+          </div>
+          <div class="concept-toolbar-right">
+            <div class="segmented">
+              <button class="seg-btn ${!isDetail ? "active" : ""}" data-cmode="compact">精簡</button>
+              <button class="seg-btn ${isDetail ? "active" : ""}" data-cmode="detail">詳細</button>
+            </div>
+          </div>
+        </div>` : `
+        <div class="concept-toolbar">
+          <div class="concept-toolbar-left">
+            <input type="search" id="conceptSearchInput" placeholder="搜尋已收藏概念或個股..." value="${esc(STATE.conceptSearch)}" style="width:230px"/>
+            <span class="subtext">已收藏 ${starredInMarket.length} 個${STATE.market === "tw" ? "台股" : "美股"}概念</span>
+          </div>
+          <div class="concept-toolbar-right">
+            <div class="segmented">
+              <button class="seg-btn ${!isDetail ? "active" : ""}" data-cmode="compact">精簡</button>
+              <button class="seg-btn ${isDetail ? "active" : ""}" data-cmode="detail">詳細</button>
+            </div>
+          </div>
+        </div>`;
+
+      const colCount = isDetail ? 14 : 11;
+      const rowsHtml = filtered.map((c) => {
+        const isStarred = STATE.starredConcepts.has(c.concept_id);
+        const isExp = STATE.conceptExpanded.has(c.concept_id);
+        const diffCls = c.diffusion_score >= 65 ? "high" : c.diffusion_score < 35 ? "low" : "";
+        const sampleBadge = c.sample_tier === "insufficient"
+          ? `<span class="tag insuff" title="成分股少於 5 檔，不納入主榜排名">樣本不足</span>`
+          : c.sample_tier === "small"
+          ? `<span class="tag small-sample" title="小型族群（5–7 檔），解讀時留意集中度">小型</span>`
+          : "";
+        const rankCell = c.rank != null
+          ? `<strong>#${c.rank}</strong> <span class="subtext">${fmtNum(c.rank_delta_5d, 0, true)}</span>`
+          : `<span class="muted">—</span>`;
+        const leaderChips = (c.leaders || []).slice(0, 3).map((ld) => `
+          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-open-stock="${esc(c.concept_id)}|${esc(ld.code)}" title="點擊開啟 ${esc(ld.code)} ${esc(ld.name)} 雙週期 K 線（RS ${ld.rs} · 5D ${ld.ret_5d >= 0 ? "+" : ""}${ld.ret_5d}%）">
             <span class="mono" style="font-weight:700">${esc(ld.code)}</span>
             <span>${esc(ld.name.slice(0, 5))}</span>
             <span class="num gold">${ld.rs}</span>
-          </span>`)
-          .join("");
-        return `<tr class="clickable" data-open-concept="${esc(c.concept_id)}">
-          <td class="center num"><strong>#${c.rank}</strong> <span class="subtext">${fmtNum(c.rank_delta_5d, 0, true)}</span></td>
+          </span>`).join("");
+
+        const td5 = c.turnover_delta_5d_pp ?? c.turnover_delta_5d ?? 0;
+        const mainRow = `<tr class="clickable" data-open-concept="${esc(c.concept_id)}">
+          <td class="center num" style="white-space:nowrap">
+            <button class="expand-btn" data-expand-concept="${esc(c.concept_id)}" title="展開詳細指標與上下游關聯">${isExp ? "▾" : "▸"}</button>
+            ${rankCell}
+          </td>
           <td class="left">
-            <div><strong>${esc(c.name)}</strong> ${c.breakout_count > 0 ? `<span class="tag gold" title="近52W高點放量或RS創高檔數">突破 ${c.breakout_count}</span>` : ""}</div>
-            <div class="subtext">${esc(c.category)} · ${c.count} 檔</div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <strong>${esc(c.name)}</strong>
+              <span class="subtext num">${c.count}檔</span>
+              ${sampleBadge}
+            </div>
+            <div class="subtext">${esc(c.category)}</div>
           </td>
           <td class="center">${stateTag(c.state)}</td>
-          <td class="num">${rsBadge(Math.round(c.avg_rs))} <span class="subtext" title="中位數 RS">中 ${c.median_rs.toFixed(0)}</span></td>
-          <td class="num">${fmtNum(c.rs_delta_1d, 1, true)}</td>
+          <td class="num">${rsBadge(Math.round(c.avg_rs))} <span class="subtext" title="中位數 RS">中${c.median_rs.toFixed(0)}</span></td>
           <td class="num">${fmtNum(c.rs_delta_5d, 1, true)}</td>
-          <td class="num">${fmtNum(c.rs_delta_20d, 1, true)}</td>
-          <td class="num"><strong>${c.rs80_pct.toFixed(0)}%</strong> <span class="subtext">/ ${c.rs90_pct.toFixed(0)}%</span></td>
-          <td class="num" title="獨立占全市場成交額比例（不可跨概念加總，非資金淨流入）">${c.turnover_share.toFixed(2)}% <span class="subtext">${fmtNum(c.turnover_delta_5d, 2, true)}</span></td>
-          <td class="num">${c.gt20_pct.toFixed(0)}% <span class="subtext">/ ${c.gt50_pct.toFixed(0)}%</span></td>
+          ${isDetail ? `<td class="num">${fmtNum(c.rs_delta_1d, 1, true)} / ${fmtNum(c.rs_delta_20d, 1, true)}</td>` : ""}
+          <td class="center" title="近 20 交易日平均 RS 走勢">${renderSpark20SVG(c.rs_sparkline_20d)}</td>
           <td>
-            <div class="diff-bar-wrap" title="內部動能擴散度 = RS≥70比例×40% + >20MA比例×30% + (中位數/平均RS)一致性×30%">
+            <div class="diff-bar-wrap" title="內部動能擴散度（0–100，中位數強度加權並扣除單股獨強偏態）">
               <div class="diff-bar-track"><div class="diff-bar-fill ${diffCls}" style="width:${Math.min(100, Math.max(4, c.diffusion_score))}%"></div></div>
               <span class="num" style="font-weight:600">${c.diffusion_score.toFixed(0)}</span>
+              ${c.single_stock_driven ? `<span class="skew-warn" title="平均RS明顯高於中位數且多數成分股偏弱">獨強</span>` : ""}
             </div>
           </td>
-          <td class="left"><div class="leader-chips">${leaderHtml}</div></td>
-          <td class="center">
-            <button class="btn sm" data-tv-concept="${esc(c.concept_id)}" title="匯出此概念族群 TradingView 清單">TV</button>
+          <td class="num" title="成交額占比近 5 日變化（百分點 pp；獨立計算不可加總，非資金淨流入）">${fmtNum(td5, 2, true)}<span class="subtext">pp</span></td>
+          ${isDetail ? `<td class="num">${c.rs80_pct.toFixed(0)}% <span class="subtext">/ ${c.rs90_pct.toFixed(0)}%</span></td>` : ""}
+          ${isDetail ? `<td class="num">${c.gt20_pct.toFixed(0)}% <span class="subtext">/ ${c.gt50_pct.toFixed(0)}%</span></td>` : ""}
+          <td class="center num">${c.breakout_count > 0 ? `<span class="tag gold">${c.breakout_count}</span>` : `<span class="muted">0</span>`}</td>
+          <td class="left"><div class="leader-chips">${leaderChips}</div></td>
+          <td class="center" style="white-space:nowrap">
+            <button class="star-btn ${isStarred ? "starred" : ""}" data-star-concept="${esc(c.concept_id)}" title="${isStarred ? "取消收藏族群" : "收藏此族群"}">${isStarred ? "★" : "☆"}</button>
+            <button class="btn sm" data-tv-concept="${esc(c.concept_id)}" title="匯出 TradingView 清單">TV</button>
           </td>
         </tr>`;
-      })
-      .join("");
 
-    // Cross-market pairs table (from alpha_radar_concepts.json)
-    const hintLabels = {
-      US_TW_SYNC_STRONG: { txt: "美台同步強勢", cls: "sync" },
-      US_LEADING_TW_LAG: { txt: "美股領先 · 台股落後", cls: "uslead" },
-      TW_LEADING_US_LAG: { txt: "台股領先 · 美股落後", cls: "twlead" },
-      SYNC_ACCELERATING: { txt: "雙市同步加速", cls: "sync" },
-      BOTH_LAGGING: { txt: "雙市同步偏弱", cls: "lag" },
-      DIVERGENT_NEUTRAL: { txt: "分歧整理", cls: "neutral" },
+        if (!isExp) return mainRow;
+        const sc = c.supply_chain || {};
+        const upLinks = (sc.upstream || []).map((id) => conceptById.get(id)).filter(Boolean);
+        const downLinks = (sc.downstream || []).map((id) => conceptById.get(id)).filter(Boolean);
+        const detailRow = `<tr class="concept-detail-row">
+          <td colspan="${colCount}">
+            <div class="concept-detail-grid">
+              <span><strong>1D / 20D RSΔ：</strong>${fmtNum(c.rs_delta_1d, 1, true)} / ${fmtNum(c.rs_delta_20d, 1, true)}</span>
+              <span><strong>RS≥80 / ≥90：</strong><span class="num">${c.rs80_pct.toFixed(0)}% / ${c.rs90_pct.toFixed(0)}%</span></span>
+              <span><strong>站上 20MA / 50MA：</strong><span class="num">${c.gt20_pct.toFixed(0)}% / ${c.gt50_pct.toFixed(0)}%</span></span>
+              <span><strong>獨立成交額占比：</strong><span class="num">${c.turnover_share.toFixed(2)}%</span>（20D ${fmtNum(c.turnover_delta_20d_pp ?? c.turnover_delta_20d, 2, true)}pp）</span>
+              <span><strong>成員結構：</strong>核心 ${c.core_count ?? c.curated_count ?? 0} · 關聯 ${c.related_count ?? c.auto_count ?? 0}${c.candidate_count ? ` · 候選 ${c.candidate_count}` : ""}</span>
+              ${(c.early_rotation_reasons && c.early_rotation_reasons.length) ? `<span><strong>萌芽因子（${c.early_rotation_score}分）：</strong>${esc(c.early_rotation_reasons.join(" · "))}</span>` : ""}
+              ${upLinks.length ? `<span><strong>上游：</strong>${upLinks.map((u) => `<span class="sc-link-chip" data-open-concept="${esc(u.concept_id)}">${esc(u.name)} (${Math.round(u.avg_rs)})</span>`).join("")}</span>` : ""}
+              ${downLinks.length ? `<span><strong>下游：</strong>${downLinks.map((d) => `<span class="sc-link-chip" data-open-concept="${esc(d.concept_id)}">${esc(d.name)} (${Math.round(d.avg_rs)})</span>`).join("")}</span>` : ""}
+            </div>
+          </td>
+        </tr>`;
+        return mainRow + detailRow;
+      }).join("");
+
+      // Dedicated Mobile Concept Cards (Zero horizontal table scrolling on 390px)
+      const mobileCardsHtml = filtered.map((c) => {
+        const isStarred = STATE.starredConcepts.has(c.concept_id);
+        const td5 = c.turnover_delta_5d_pp ?? c.turnover_delta_5d ?? 0;
+        const leaderChips = (c.leaders || []).slice(0, 3).map((ld) => `
+          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-open-stock="${esc(c.concept_id)}|${esc(ld.code)}">
+            <strong class="mono">${esc(ld.code)}</strong> ${esc(ld.name.slice(0, 4))} <span class="num gold">${ld.rs}</span>
+          </span>`).join("");
+        return `<div class="m-concept-card" data-open-concept="${esc(c.concept_id)}">
+          <div class="m-cc-top">
+            <div class="m-cc-title-wrap">
+              <div class="m-cc-name">
+                ${c.rank != null ? `<span class="mono subtext">#${c.rank}</span>` : ""}
+                <span>${esc(c.name)}</span>
+                ${stateTag(c.state)}
+              </div>
+              <div class="m-cc-sub">${esc(c.category)} · ${c.count} 檔${c.rank != null ? ` · 5D排名 ${c.rank_delta_5d > 0 ? "+" : ""}${c.rank_delta_5d}` : ""}${c.single_stock_driven ? " · ⚠個股獨強" : ""}</div>
+            </div>
+            <div class="ctrl-row" style="gap:4px">
+              <button class="star-btn ${isStarred ? "starred" : ""}" data-star-concept="${esc(c.concept_id)}">${isStarred ? "★" : "☆"}</button>
+              <button class="btn sm" data-tv-concept="${esc(c.concept_id)}">TV</button>
+            </div>
+          </div>
+          <div class="m-cc-metrics">
+            <div><div class="m-cc-m-lbl">平均/中位</div><div class="m-cc-m-val num">${Math.round(c.avg_rs)}<span class="subtext">/${Math.round(c.median_rs)}</span></div></div>
+            <div><div class="m-cc-m-lbl">5D RSΔ</div><div class="m-cc-m-val num">${fmtNum(c.rs_delta_5d, 1, true)}</div></div>
+            <div><div class="m-cc-m-lbl">擴散度</div><div class="m-cc-m-val num">${c.diffusion_score.toFixed(0)}</div></div>
+            <div><div class="m-cc-m-lbl">占比5DΔ</div><div class="m-cc-m-val num">${fmtNum(td5, 2, true)}pp</div></div>
+          </div>
+          <div class="m-cc-foot">
+            <div class="leader-chips">${leaderChips}</div>
+            <div>${renderSpark20SVG(c.rs_sparkline_20d, 64, 18)}</div>
+          </div>
+        </div>`;
+      }).join("");
+
+      const emptyMsg = STATE.conceptTab === "favorites"
+        ? `<div class="panel"><div class="panel-body center muted" style="padding:28px">尚未收藏任何${STATE.market === "tw" ? "台股" : "美股"}概念族群。請在「概念排行榜」點擊右側 ☆ 加入收藏。</div></div>`
+        : `<div class="panel"><div class="panel-body center muted" style="padding:24px">無符合篩選條件的概念族群</div></div>`;
+
+      return `
+        ${statePillsHtml}
+        ${toolbarHtml}
+        ${reverseBannerHtml}
+        ${filtered.length ? `
+        <section class="panel concept-desktop-table">
+          <div class="table-wrap">
+            <table class="fin-table">
+              <thead>
+                <tr>
+                  ${th("sort_rank", "# / 5DΔ", "center", "主榜排名與 5 日排名進步")}
+                  ${th("name", "概念族群", "left")}
+                  <th class="center">輪動狀態</th>
+                  ${th("avg_rs", "平均 / 中位RS", "", "族群平均 RS 與中位數 RS")}
+                  ${th("rs_delta_5d", "5D RSΔ")}
+                  ${isDetail ? `<th title="1日與20日平均RS變化">1D / 20DΔ</th>` : ""}
+                  <th class="center">近20日走勢</th>
+                  ${th("diffusion_score", "動能擴散度", "", "衡量族群內部同步強度，高分代表多檔同步轉強而非單股獨強")}
+                  ${th("turnover_delta_5d", "成交占比5DΔ", "", "獨立占全市場成交額比例之 5 日百分點變化（pp），非資金淨流入")}
+                  ${isDetail ? th("rs80_pct", "RS≥80/90") : ""}
+                  ${isDetail ? th("gt20_pct", ">20/>50MA") : ""}
+                  ${th("breakout_count", "突破", "center", "近 52 週高點放量或 RS 線創高家數")}
+                  <th class="left">領漲代表股（點股看K線）</th>
+                  <th class="center">操作</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </section>
+        <div class="concept-cards-mobile">${mobileCardsHtml}</div>` : emptyMsg}`;
     };
-    const pairs = alphaData?.cross_market_pairs || [];
-    const pairsRows = pairs
-      .map((p) => {
+
+    // Sub-tab 2: Heatmap Content (only built when selected!)
+    const buildHeatmapContent = () => `
+      <div class="concept-toolbar">
+        <div class="concept-toolbar-left">
+          <input type="search" id="conceptSearchInput" placeholder="篩選概念或輸入個股反查..." value="${esc(STATE.conceptSearch)}" style="width:220px"/>
+          <select id="conceptCatSel">
+            <option value="ALL">全部大類</option>
+            ${categories.map((cat) => `<option value="${esc(cat)}" ${STATE.conceptCategory === cat ? "selected" : ""}>${esc(cat)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="concept-toolbar-right">
+          <select id="conceptHmMetricSel">
+            <option value="avg_rs" ${STATE.conceptHmMetric === "avg_rs" ? "selected" : ""}>平均 RS 強弱</option>
+            <option value="rank" ${STATE.conceptHmMetric === "rank" ? "selected" : ""}>主榜排名 (#1最強)</option>
+            <option value="ret_1d" ${STATE.conceptHmMetric === "ret_1d" ? "selected" : ""}>每日漲跌幅 (%)</option>
+          </select>
+          <div class="segmented">
+            ${[15, 20, 40].map((d) => `<button class="seg-btn ${STATE.conceptHmDays === d ? "active" : ""}" data-chmdays="${d}">${d}日</button>`).join("")}
+          </div>
+        </div>
+      </div>
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">概念輪動歷史熱力矩陣 <span class="tag">前 ${Math.min(30, filtered.length)} 強</span></div>
+          <span class="subtext">點擊左側概念名稱直達 RS 雙週期圖牆</span>
+        </div>
+        <div class="panel-body">
+          <div class="viz-box" id="conceptHmBox" style="max-height:620px;overflow:auto"></div>
+        </div>
+      </section>`;
+
+    // Sub-tab 3: Enhanced TW-US Cross-Market Linkage Content
+    const buildPairsContent = () => {
+      const hintLabels = {
+        US_TW_SYNC_STRONG: { txt: "美台同步強勢", cls: "sync" },
+        US_LEADING_TW_LAG: { txt: "美股領先・台股落後", cls: "uslead" },
+        TW_LEADING_US_LAG: { txt: "台股領先・美股落後", cls: "twlead" },
+        SYNC_ACCELERATING: { txt: "雙市同步加速", cls: "sync" },
+        BOTH_LAGGING: { txt: "雙市同步偏弱", cls: "lag" },
+        DIVERGENT_NEUTRAL: { txt: "分歧整理", cls: "neutral" },
+      };
+      const pairCats = [...new Set(pairs.map((p) => p.category))];
+      const filteredPairs = pairs.filter((p) => {
+        if (STATE.pairCatFilter !== "ALL" && p.category !== STATE.pairCatFilter) return false;
+        if (STATE.pairHintFilter !== "ALL" && p.lead_lag_hint !== STATE.pairHintFilter) return false;
+        if (q) {
+          const h = `${p.label} ${p.category} ${p.us.name} ${p.tw.name} ${(p.us.top3 || []).join(" ")} ${(p.tw.top3 || []).join(" ")}`.toLowerCase();
+          if (!h.includes(q)) return false;
+        }
+        return true;
+      });
+      const pairRows = filteredPairs.map((p) => {
         const hl = hintLabels[p.lead_lag_hint] || hintLabels.DIVERGENT_NEUTRAL;
+        const sp = Number(p.rs_spread_us_minus_tw || 0);
+        const pctW = Math.min(50, Math.abs(sp) / 40 * 50);
+        const fillStyle = sp >= 0
+          ? `left:50%;width:${pctW.toFixed(1)}%;background:var(--accent)`
+          : `right:50%;width:${pctW.toFixed(1)}%;background:var(--gold)`;
         return `<tr>
           <td class="left"><strong>${esc(p.label)}</strong><div class="subtext">${esc(p.category)}</div></td>
           <td class="left clickable" data-pair-jump="us:${esc(p.us.concept_id)}">
@@ -1483,110 +1917,90 @@
             <div>${rsBadge(Math.round(p.tw.avg_rs))} <strong>${esc(p.tw.name)}</strong> <span class="subtext">5D ${fmtNum(p.tw.rs_delta_5d, 1, true)}</span></div>
             <div class="subtext mono">擴散 ${p.tw.diffusion_score.toFixed(0)} · ${(p.tw.top3 || []).join(", ")}</div>
           </td>
-          <td class="num center">${fmtNum(p.rs_spread_us_minus_tw, 1, true)}</td>
+          <td class="center">
+            <div class="spread-bar-wrap" title="美股平均RS − 台股平均RS（藍右=美強，金左=台強）">
+              <div class="spread-bar-track"><div class="spread-bar-mid"></div><div class="spread-bar-fill" style="${fillStyle}"></div></div>
+              <span class="num" style="min-width:42px;text-align:right">${fmtNum(sp, 1, true)}</span>
+            </div>
+          </td>
           <td class="center"><span class="pair-hint ${hl.cls}">${hl.txt}</span></td>
         </tr>`;
-      })
-      .join("");
+      }).join("");
 
-    root.innerHTML = `
-      <div class="section-head">
-        <h1 class="section-title">概念輪動雷達 <span class="section-desc">${STATE.market === "tw" ? "台股" : "美股"} ${allConcepts.length} 個主題概念 · 收盤基準 ${esc(cd.as_of_date || md.as_of_date)}</span></h1>
-        <div class="ctrl-row">
-          <input type="search" id="conceptSearchInput" placeholder="搜尋概念／大類／代表股..." value="${esc(STATE.conceptSearch)}" style="width:210px"/>
-          ${STATE.conceptStateFilter !== "ALL" || STATE.conceptCategory !== "ALL" || STATE.conceptSearch ? `<button class="btn sm" id="conceptResetBtn">重設篩選</button>` : ""}
-          <button class="btn sm ${STATE.conceptShowHm ? "primary" : ""}" id="toggleConceptHmBtn">${STATE.conceptShowHm ? "收合熱力圖" : "顯示熱力圖"}</button>
-        </div>
-      </div>
-
-      <div class="concept-state-grid">${stateCardsHtml}</div>
-      <div class="cat-pills-row">${catPillsHtml}</div>
-
-      <div class="disclaimer-banner">
-        <strong>口徑提示：</strong>${esc(cd.disclaimer || "概念族群允許個股多重歸屬，各族群成交額占比均為獨立占全市場比例，不可跨族群加總，亦不可直接解讀為資金淨流入。")}（點擊任一列直接開啟該族群 RS 雙週期圖牆）
-      </div>
-
-      ${STATE.conceptShowHm ? `
-      <section class="panel">
-        <div class="panel-head">
-          <div class="panel-title">精簡概念輪動熱力圖 <span class="panel-sub">預設顯示篩選前 24 強概念（點擊左側概念直達圖牆）</span></div>
-          <div class="ctrl-row">
-            <select id="conceptHmMetricSel">
-              <option value="avg_rs" ${STATE.conceptHmMetric === "avg_rs" ? "selected" : ""}>平均 RS 強弱</option>
-              <option value="rank" ${STATE.conceptHmMetric === "rank" ? "selected" : ""}>概念排名 (#1最強)</option>
-              <option value="ret_1d" ${STATE.conceptHmMetric === "ret_1d" ? "selected" : ""}>每日漲跌幅 (%)</option>
-            </select>
-            <div class="segmented">
-              ${[15, 20, 40].map((d) => `<button class="seg-btn ${STATE.conceptHmDays === d ? "active" : ""}" data-chmdays="${d}">${d}日</button>`).join("")}
+      const pairMobileCards = filteredPairs.map((p) => {
+        const hl = hintLabels[p.lead_lag_hint] || hintLabels.DIVERGENT_NEUTRAL;
+        return `<div class="m-concept-card">
+          <div class="m-cc-top">
+            <div><strong>${esc(p.label)}</strong><div class="m-cc-sub">${esc(p.category)}</div></div>
+            <span class="pair-hint ${hl.cls}">${hl.txt}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="health-kpi-box clickable" data-pair-jump="us:${esc(p.us.concept_id)}">
+              <div class="health-kpi-lbl">美股 US ↗</div>
+              <div>${rsBadge(Math.round(p.us.avg_rs))} <span class="num">${fmtNum(p.us.rs_delta_5d, 1, true)}</span></div>
+              <div class="m-cc-sub mono">${(p.us.top3 || []).join(", ")}</div>
+            </div>
+            <div class="health-kpi-box clickable" data-pair-jump="tw:${esc(p.tw.concept_id)}">
+              <div class="health-kpi-lbl">台股 TW ↗</div>
+              <div>${rsBadge(Math.round(p.tw.avg_rs))} <span class="num">${fmtNum(p.tw.rs_delta_5d, 1, true)}</span></div>
+              <div class="m-cc-sub mono">${(p.tw.top3 || []).join(", ")}</div>
             </div>
           </div>
-        </div>
-        <div class="panel-body">
-          <div class="viz-box" id="conceptHmBox" style="max-height:460px;overflow:auto"></div>
-        </div>
-      </section>` : ""}
+        </div>`;
+      }).join("");
 
-      <section class="panel">
-        <div class="panel-head">
-          <div class="panel-title">概念輪動排行榜 <span class="tag">${filtered.length} / ${allConcepts.length} 族群</span></div>
-          <span class="subtext">擴散度高＝多數成分股同步轉強，避免單一權值股獨漲假象</span>
+      return `
+        <div class="concept-toolbar">
+          <div class="concept-toolbar-left">
+            <input type="search" id="conceptSearchInput" placeholder="搜尋供應鏈主題或領漲代號..." value="${esc(STATE.conceptSearch)}" style="width:220px"/>
+            <select id="pairCatSel">
+              <option value="ALL">全部大類 (${pairCats.length})</option>
+              ${pairCats.map((cat) => `<option value="${esc(cat)}" ${STATE.pairCatFilter === cat ? "selected" : ""}>${esc(cat)}</option>`).join("")}
+            </select>
+            <select id="pairHintSel">
+              <option value="ALL">全部傳導狀態</option>
+              ${Object.entries(hintLabels).map(([k, v]) => `<option value="${k}" ${STATE.pairHintFilter === k ? "selected" : ""}>${v.txt}</option>`).join("")}
+            </select>
+          </div>
+          <span class="subtext">點擊美股或台股欄直接切換市場並進入 RS 圖牆</span>
         </div>
-        <div class="table-wrap">
-          <table class="fin-table">
-            <thead>
-              <tr>
-                ${th("rank", "# / 5DΔ", "center")}
-                ${th("name", "概念族群 / 大類", "left")}
-                <th class="center">輪動狀態</th>
-                ${th("avg_rs", "平均RS / 中位")}
-                ${th("rs_delta_1d", "1DΔ")}
-                ${th("rs_delta_5d", "5DΔ")}
-                ${th("rs_delta_20d", "20DΔ")}
-                ${th("rs80_pct", "RS≥80/90")}
-                ${th("turnover_share", "獨立占比/5DΔ")}
-                ${th("gt20_pct", ">20/>50MA")}
-                ${th("diffusion_score", "動能擴散度")}
-                <th class="left">領漲 / 突破代表股</th>
-                <th class="center">匯出</th>
-              </tr>
-            </thead>
-            <tbody>${tableRows || `<tr><td colspan="13" class="center muted" style="padding:24px">無符合篩選條件的概念族群</td></tr>`}</tbody>
-          </table>
-        </div>
-      </section>
+        <section class="panel concept-desktop-table">
+          <div class="table-wrap">
+            <table class="fin-table">
+              <thead>
+                <tr>
+                  <th class="left">跨市場供應鏈主題</th>
+                  <th class="left">美股 US（RS / 5DΔ / 領漲）</th>
+                  <th class="left">台股 TW（RS / 5DΔ / 領漲）</th>
+                  <th class="center">美 − 台 RS 差</th>
+                  <th class="center">傳導狀態</th>
+                </tr>
+              </thead>
+              <tbody>${pairRows || `<tr><td colspan="5" class="center muted" style="padding:24px">無符合條件的跨市場配對</td></tr>`}</tbody>
+            </table>
+          </div>
+        </section>
+        <div class="concept-cards-mobile">${pairMobileCards}</div>`;
+    };
 
-      ${pairsRows ? `
-      <section class="panel">
-        <div class="panel-head">
-          <div class="panel-title">台美股跨市場概念對照 <span class="tag">${pairs.length} 組供應鏈配對</span></div>
-          <span class="subtext">點擊美股或台股概念直接切換市場並開啟 RS 圖牆 · 同步輸出至 <code>alpha_radar_concepts.json</code></span>
-        </div>
-        <div class="table-wrap">
-          <table class="fin-table">
-            <thead>
-              <tr>
-                <th class="left">跨市場主題</th>
-                <th class="left">美股 US 概念 (RS / 5DΔ / 領漲)</th>
-                <th class="left">台股 TW 概念 (RS / 5DΔ / 領漲)</th>
-                <th class="center">美 − 台 RS 差</th>
-                <th class="center">跨市場傳導狀態</th>
-              </tr>
-            </thead>
-            <tbody>${pairsRows}</tbody>
-          </table>
-        </div>
-      </section>` : ""}`;
+    const bodyContent = STATE.conceptTab === "heatmap"
+      ? buildHeatmapContent()
+      : STATE.conceptTab === "pairs"
+      ? buildPairsContent()
+      : buildLeaderboardContent();
 
-    // Render compact concept heatmap
-    if (STATE.conceptShowHm) {
+    root.innerHTML = `${subtabsHtml}${highlightsHtml}${bodyContent}`;
+
+    // Render heatmap matrix when on Heatmap sub-tab
+    if (STATE.conceptTab === "heatmap") {
       const hmBox = document.getElementById("conceptHmBox");
       const mat = cd.matrix || {};
       const allDates = mat.dates || [];
       const sliceStart = Math.max(0, allDates.length - STATE.conceptHmDays);
       const dates = allDates.slice(sliceStart);
       const metric = STATE.conceptHmMetric;
-      const hmConcepts = filtered.slice(0, 24);
-      const nAll = Math.max(1, allConcepts.length);
+      const hmConcepts = filtered.filter((c) => c.main_rank_eligible !== false).slice(0, 30);
+      const nAll = Math.max(1, mainConcepts.length);
 
       const headCols = dates.map((d) => `<th class="mono" style="font-size:11.5px">${d.slice(5)}</th>`).join("");
       const bodyRows = hmConcepts
@@ -1621,21 +2035,43 @@
     }
 
     // Bind events
+    root.querySelectorAll("[data-ctab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        STATE.conceptTab = b.dataset.ctab;
+        render();
+      })
+    );
+    document.getElementById("toggleHighlightsBtn")?.addEventListener("click", () => {
+      PREFS.highlightsCollapsed = !PREFS.highlightsCollapsed;
+      savePrefs();
+      render();
+    });
     root.querySelectorAll("[data-cstate]").forEach((el) =>
       el.addEventListener("click", () => {
         const k = el.dataset.cstate;
-        STATE.conceptStateFilter = STATE.conceptStateFilter === k ? "ALL" : k;
+        STATE.conceptStateFilter = (k === "ALL" || STATE.conceptStateFilter === k) ? "ALL" : k;
         render();
       })
     );
-    root.querySelectorAll("[data-ccat]").forEach((el) =>
-      el.addEventListener("click", () => {
-        STATE.conceptCategory = el.dataset.ccat;
-        render();
-      })
-    );
+    document.getElementById("conceptCatSel")?.addEventListener("change", (e) => {
+      STATE.conceptCategory = e.target.value;
+      render();
+    });
+    document.getElementById("conceptSortSel")?.addEventListener("change", (e) => {
+      const [k, dir] = e.target.value.split(":");
+      STATE.conceptSort = { key: k, asc: dir === "asc" };
+      render();
+    });
     document.getElementById("conceptSearchInput")?.addEventListener("input", (e) => {
       STATE.conceptSearch = e.target.value;
+      render();
+    });
+    document.getElementById("toggleSmallConceptsBtn")?.addEventListener("click", () => {
+      STATE.conceptShowSmall = !STATE.conceptShowSmall;
+      render();
+    });
+    document.getElementById("toggleMobileFiltersBtn")?.addEventListener("click", () => {
+      STATE.conceptMobileFiltersOpen = !STATE.conceptMobileFiltersOpen;
       render();
     });
     document.getElementById("conceptResetBtn")?.addEventListener("click", () => {
@@ -1644,10 +2080,13 @@
       STATE.conceptSearch = "";
       render();
     });
-    document.getElementById("toggleConceptHmBtn")?.addEventListener("click", () => {
-      STATE.conceptShowHm = !STATE.conceptShowHm;
-      render();
-    });
+    root.querySelectorAll("[data-cmode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        PREFS.conceptMode = b.dataset.cmode;
+        savePrefs();
+        render();
+      })
+    );
     document.getElementById("conceptHmMetricSel")?.addEventListener("change", (e) => {
       STATE.conceptHmMetric = e.target.value;
       render();
@@ -1658,12 +2097,50 @@
         render();
       })
     );
+    document.getElementById("pairCatSel")?.addEventListener("change", (e) => {
+      STATE.pairCatFilter = e.target.value;
+      render();
+    });
+    document.getElementById("pairHintSel")?.addEventListener("change", (e) => {
+      STATE.pairHintFilter = e.target.value;
+      render();
+    });
     root.querySelectorAll("[data-csort]").forEach((h) =>
       h.addEventListener("click", () => {
         const k = h.dataset.csort;
         if (STATE.conceptSort.key === k) STATE.conceptSort.asc = !STATE.conceptSort.asc;
-        else { STATE.conceptSort.key = k; STATE.conceptSort.asc = k === "rank" || k === "name"; }
+        else { STATE.conceptSort = { key: k, asc: k === "sort_rank" || k === "name" }; }
         render();
+      })
+    );
+    root.querySelectorAll("[data-expand-concept]").forEach((btn) =>
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const cid = btn.dataset.expandConcept;
+        if (STATE.conceptExpanded.has(cid)) STATE.conceptExpanded.delete(cid);
+        else STATE.conceptExpanded.add(cid);
+        render();
+      })
+    );
+    root.querySelectorAll("[data-star-concept]").forEach((btn) =>
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleStarConcept(btn.dataset.starConcept);
+        render();
+      })
+    );
+    root.querySelectorAll("[data-open-stock]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const [cid, code] = el.dataset.openStock.split("|");
+        openLeaderLightbox(cid, code);
+      })
+    );
+    root.querySelectorAll("[data-direct-stock]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const st = stockByCode.get(el.dataset.directStock);
+        if (st) openLightbox([st], 0, null, STATE.market);
       })
     );
     root.querySelectorAll("[data-open-concept]").forEach((el) =>
@@ -1695,24 +2172,34 @@
   // =========================================================================
   function buildConceptPickerBodyHTML(md, cIndex) {
     const pq = STATE.conceptPickerSearch.trim().toLowerCase();
-    // Allow reverse searching concepts by stock code or stock name too!
+    // Reverse search concepts by stock code or stock name across ALL stocks + bilingual concept aliases
     let matchedConceptIdsByStock = null;
+    const matchedStocks = [];
     if (pq) {
       matchedConceptIdsByStock = new Set();
       for (const s of md.stocks) {
         if (s.code.toLowerCase().includes(pq) || s.name.toLowerCase().includes(pq)) {
-          (s.concepts || []).forEach((cid) => matchedConceptIdsByStock.add(cid));
+          if (s.concepts && s.concepts.length) {
+            matchedStocks.push(s);
+            s.concepts.forEach((cid) => matchedConceptIdsByStock.add(cid));
+          }
         }
       }
     }
 
+    const matches = (c) => {
+      if (!pq) return true;
+      const aliasStr = (c.aliases || []).join(" ");
+      const selfMatch = `${c.name} ${c.name_en || ""} ${aliasStr} ${c.category} ${c.concept_id}`.toLowerCase().includes(pq);
+      const stockMatch = matchedConceptIdsByStock && matchedConceptIdsByStock.has(c.concept_id);
+      return selfMatch || stockMatch;
+    };
+
     const byCat = new Map();
+    const starredItems = [];
     for (const c of cIndex) {
-      if (pq) {
-        const selfMatch = c.name.toLowerCase().includes(pq) || c.category.toLowerCase().includes(pq) || c.concept_id.toLowerCase().includes(pq);
-        const stockMatch = matchedConceptIdsByStock && matchedConceptIdsByStock.has(c.concept_id);
-        if (!selfMatch && !stockMatch) continue;
-      }
+      if (!matches(c)) continue;
+      if (STATE.starredConcepts.has(c.concept_id)) starredItems.push(c);
       if (!byCat.has(c.category)) byCat.set(c.category, []);
       byCat.get(c.category).push(c);
     }
@@ -1722,36 +2209,45 @@
     }
 
     const selectedSet = new Set(STATE.rsConcepts);
-    return [...byCat.entries()]
-      .map(([cat, items]) => {
-        const collapsed = !pq && STATE.conceptPickerCollapsed.has(cat);
-        const selInCat = items.filter((c) => selectedSet.has(c.concept_id)).length;
-        const itemsHtml = collapsed
-          ? ""
-          : `<div class="cp-cat-items">${items
-              .map((c) => {
-                const isSel = selectedSet.has(c.concept_id);
-                return `<div class="cp-item ${isSel ? "selected" : ""}" data-cp-toggle="${esc(c.concept_id)}">
-                  <span class="cp-item-name">
-                    <input type="checkbox" ${isSel ? "checked" : ""} tabindex="-1" style="pointer-events:none;margin:0"/>
-                    <span title="${esc(c.name)}">${esc(c.name)}</span>
-                  </span>
-                  <span class="cp-item-meta num">
-                    <span class="muted">${c.count}</span>
-                    <span class="${c.avg_rs >= 70 ? "pos" : c.avg_rs < 45 ? "neg" : "subtext"}" style="font-weight:700">${Math.round(c.avg_rs)}</span>
-                  </span>
-                </div>`;
-              })
-              .join("")}</div>`;
-        return `<div class="cp-cat-group">
-          <button class="cp-cat-head" data-cp-cat="${esc(cat)}">
-            <span>${collapsed ? "▸" : "▾"} ${esc(cat)} ${selInCat ? `<span class="tag lead">已選 ${selInCat}</span>` : ""}</span>
-            <span class="subtext num">${items.length} 族群</span>
-          </button>
-          ${itemsHtml}
-        </div>`;
-      })
-      .join("");
+    const renderGroup = (cat, items, isStarGroup = false) => {
+      const collapsed = !pq && !isStarGroup && STATE.conceptPickerCollapsed.has(cat);
+      const selInCat = items.filter((c) => selectedSet.has(c.concept_id)).length;
+      const itemsHtml = collapsed
+        ? ""
+        : `<div class="cp-cat-items">${items
+            .map((c) => {
+              const isSel = selectedSet.has(c.concept_id);
+              const isStar = STATE.starredConcepts.has(c.concept_id);
+              return `<div class="cp-item ${isSel ? "selected" : ""}" data-cp-toggle="${esc(c.concept_id)}">
+                <span class="cp-item-name">
+                  <input type="checkbox" ${isSel ? "checked" : ""} tabindex="-1" style="pointer-events:none;margin:0"/>
+                  <span title="${esc(c.name)}${c.name_en ? " / " + esc(c.name_en) : ""}">${esc(c.name)}</span>
+                </span>
+                <span class="cp-item-meta num">
+                  <button class="star-btn ${isStar ? "starred" : ""}" data-cp-star="${esc(c.concept_id)}" style="font-size:13px;padding:0 2px" title="收藏概念">${isStar ? "★" : "☆"}</button>
+                  <span class="muted">${c.count}</span>
+                  <span class="${c.avg_rs >= 70 ? "pos" : c.avg_rs < 45 ? "neg" : "subtext"}" style="font-weight:700">${Math.round(c.avg_rs)}</span>
+                </span>
+              </div>`;
+            })
+            .join("")}</div>`;
+      return `<div class="cp-cat-group">
+        <button class="cp-cat-head" data-cp-cat="${esc(cat)}">
+          <span>${collapsed ? "▸" : "▾"} ${esc(cat)} ${selInCat ? `<span class="tag lead">已選 ${selInCat}</span>` : ""}</span>
+          <span class="subtext num">${items.length} 族群</span>
+        </button>
+        ${itemsHtml}
+      </div>`;
+    };
+
+    const stockHintHtml = (pq && matchedStocks.length)
+      ? `<div class="subtext" style="padding:2px 4px 4px">個股反查：${matchedStocks.slice(0, 3).map((s) => `<strong>${esc(s.code)} ${esc(s.name)}</strong> (${s.concepts.length})`).join(" · ")}${matchedStocks.length > 3 ? ` 等 ${matchedStocks.length} 檔` : ""}</div>`
+      : "";
+
+    const parts = [stockHintHtml];
+    if (starredItems.length) parts.push(renderGroup("★ 已收藏概念", starredItems, true));
+    for (const [cat, items] of byCat.entries()) parts.push(renderGroup(cat, items, false));
+    return parts.join("");
   }
 
   function renderRSRanking(root) {
@@ -1769,6 +2265,7 @@
     const cntLarge = md.stocks.filter((s) => s.cap_tier === "large").length;
     const cntMidSmall = md.stocks.filter((s) => s.cap_tier !== "large").length;
     const cntUncat = md.stocks.filter((s) => !(s.concepts && s.concepts.length)).length;
+    const cntUncatRs80 = md.stocks.filter((s) => s.rs >= 80 && !(s.concepts && s.concepts.length)).length;
 
     const q = STATE.rsSearch.trim().toLowerCase();
     const selConcepts = STATE.rsConcepts;
@@ -1778,7 +2275,9 @@
       if (STATE.rsUniverse === "midsmall" && s.cap_tier === "large") return false;
       if (STATE.rsSector !== "ALL" && s.sector !== STATE.rsSector) return false;
       if (STATE.rsSub !== "ALL" && s.sub_industry !== STATE.rsSub) return false;
-      if (STATE.rsUncategorized) {
+      if (STATE.rsUncatRs80) {
+        if (s.rs < 80 || (s.concepts && s.concepts.length > 0)) return false;
+      } else if (STATE.rsUncategorized) {
         if (s.concepts && s.concepts.length > 0) return false;
       } else if (selConcepts.length > 0) {
         const sc = s.concepts || [];
@@ -1792,7 +2291,10 @@
       if (STATE.rsOnly1h && !s.has_1h) return false;
       if (STATE.rsWatchlistOnly && !STATE.watchlist.has(watchKey(STATE.market, s.code))) return false;
       if (q) {
-        const cNames = (s.concepts || []).map((cid) => cMap.get(cid)?.name || "").join(" ").toLowerCase();
+        const cNames = (s.concepts || []).map((cid) => {
+          const ci = cMap.get(cid);
+          return ci ? `${ci.name} ${ci.name_en || ""} ${(ci.aliases || []).join(" ")}` : "";
+        }).join(" ").toLowerCase();
         if (!s.code.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !(s.sub_industry || "").toLowerCase().includes(q) && !cNames.includes(q)) return false;
       }
       return true;
@@ -1820,9 +2322,11 @@
         <option value="1w" ${cur === "1w" ? "selected" : ""}>1W</option>
       </select>`;
 
-    const hasAnyFilter = STATE.rsSector !== "ALL" || STATE.rsSub !== "ALL" || selConcepts.length > 0 || STATE.rsUncategorized || STATE.rsFloor > 0 || STATE.rsOnly1h || STATE.rsWatchlistOnly || STATE.rsSearch.trim() !== "";
+    const hasAnyFilter = STATE.rsSector !== "ALL" || STATE.rsSub !== "ALL" || selConcepts.length > 0 || STATE.rsUncategorized || STATE.rsUncatRs80 || STATE.rsFloor > 0 || STATE.rsOnly1h || STATE.rsWatchlistOnly || STATE.rsSearch.trim() !== "";
     const activeHeadingPrefix = selConcepts.length === 1
       ? `${esc(cMap.get(selConcepts[0])?.name || selConcepts[0])}｜`
+      : STATE.rsUncatRs80
+      ? "RS≥80 未分類｜"
       : STATE.rsUncategorized
       ? "未分類個股｜"
       : STATE.rsSector !== "ALL"
@@ -1841,14 +2345,18 @@
       <div class="active-filter-chips">
         ${STATE.rsSector !== "ALL" ? `<span class="filter-chip">板塊：${esc(STATE.rsSector)} <button data-rm-sector title="移除">×</button></span>` : ""}
         ${STATE.rsSub !== "ALL" ? `<span class="filter-chip">次產業：${esc(STATE.rsSub)} <button data-rm-sub title="移除">×</button></span>` : ""}
-        ${STATE.rsUncategorized ? `<span class="filter-chip">未分類股票 (${cntUncat}) <button id="rmUncatChip" title="移除">×</button></span>` : ""}
+        ${STATE.rsUncatRs80 ? `<span class="filter-chip">RS≥80 未分類 (${cntUncatRs80}) <button id="rmUncatRs80Chip" title="移除">×</button></span>` : ""}
+        ${STATE.rsUncategorized && !STATE.rsUncatRs80 ? `<span class="filter-chip">未分類股票 (${cntUncat}) <button id="rmUncatChip" title="移除">×</button></span>` : ""}
         ${selConcepts.map((cid) => `<span class="filter-chip">${esc(cMap.get(cid)?.name || cid)} <button data-rm-concept="${esc(cid)}" title="移除">×</button></span>`).join("")}
         ${selConcepts.length > 1 ? `<span class="tag">${STATE.rsConceptMode === "AND" ? "交集 AND" : "聯集 OR"}</span>` : ""}
         ${selConcepts.length === 1 ? `<button class="btn sm" id="goConceptPageBtn" title="前往概念輪動頁檢視此族群指標">前往概念輪動 ↗</button>` : ""}
+        ${STATE.rsWatchlistOnly ? `<button class="btn sm" id="syncFav1hBtn" title="複製收藏清單以同步至每日 1H 優先排程">同步收藏 1H ↗</button>` : ""}
         <button class="btn sm" id="clearAllFiltersBtn">✕ 清除全部篩選</button>
       </div>` : "";
 
-    const pickerBtnLabel = STATE.rsUncategorized
+    const pickerBtnLabel = STATE.rsUncatRs80
+      ? `RS≥80 未分類 (${cntUncatRs80})`
+      : STATE.rsUncategorized
       ? "概念：未分類"
       : selConcepts.length
       ? `概念族群 (${selConcepts.length}) ▾`
@@ -1870,7 +2378,7 @@
       </div>
 
       <section class="wall-toolbar">
-        <!-- Row 0: V2.0 Universe Tier & Searchable Multi-Concept Picker -->
+        <!-- Row 0: V2.1 Universe Tier & Searchable Multi-Concept Picker -->
         <div class="wall-toolbar-row">
           <div class="ctrl-row">
             <div class="segmented" title="底層 RS 分數永遠以全市場母體計算，此處僅切換前端顯示範圍">
@@ -1881,24 +2389,25 @@
             </div>
 
             <div class="concept-picker-wrap" id="conceptPickerWrap">
-              <button class="btn ${selConcepts.length || STATE.rsUncategorized ? "primary" : ""}" id="conceptPickerBtn">${pickerBtnLabel}</button>
+              <button class="btn ${selConcepts.length || STATE.rsUncategorized || STATE.rsUncatRs80 ? "primary" : ""}" id="conceptPickerBtn">${pickerBtnLabel}</button>
               <div class="concept-picker-panel ${STATE.conceptPickerOpen ? "open" : ""}" id="conceptPickerPanel">
                 <div class="cp-header">
                   <div class="cp-search-row">
-                    <input type="search" id="cpSearchInput" placeholder="搜尋概念名稱、大類或輸入股票代號反查..." value="${esc(STATE.conceptPickerSearch)}" autocomplete="off"/>
+                    <input type="search" id="cpSearchInput" placeholder="搜尋概念／中英文縮寫／個股代號反查..." value="${esc(STATE.conceptPickerSearch)}" autocomplete="off"/>
                     <button class="btn sm" id="cpCloseBtn">✕</button>
                   </div>
                   <div class="cp-tools-row">
                     <div class="ctrl-row">
-                      <span class="subtext">多選模式：</span>
+                      <span class="subtext">多選：</span>
                       <div class="segmented">
                         <button class="seg-btn ${STATE.rsConceptMode === "OR" ? "active" : ""}" data-cpmode="OR">聯集 OR</button>
                         <button class="seg-btn ${STATE.rsConceptMode === "AND" ? "active" : ""}" data-cpmode="AND">交集 AND</button>
                       </div>
                     </div>
                     <div class="ctrl-row">
-                      <button class="btn sm ${STATE.rsUncategorized ? "primary" : ""}" id="cpUncatBtn">未分類 (${cntUncat})</button>
-                      <button class="btn sm" id="cpClearBtn">清除概念</button>
+                      <button class="btn sm ${STATE.rsUncategorized && !STATE.rsUncatRs80 ? "primary" : ""}" id="cpUncatBtn">未分類 (${cntUncat})</button>
+                      <button class="btn sm ${STATE.rsUncatRs80 ? "primary" : ""}" id="cpUncatRs80Btn" title="找出 RS≥80 但尚未歸類概念之強勢股">RS≥80 未分類 (${cntUncatRs80})</button>
+                      <button class="btn sm" id="cpClearBtn">清除</button>
                     </div>
                   </div>
                 </div>
@@ -1999,11 +2508,20 @@
           bindPickerItems();
         })
       );
+      body.querySelectorAll("[data-cp-star]").forEach((btn) =>
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleStarConcept(btn.dataset.cpStar);
+          body.innerHTML = buildConceptPickerBodyHTML(md, cIndex);
+          bindPickerItems();
+        })
+      );
       body.querySelectorAll("[data-cp-toggle]").forEach((el) =>
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           const cid = el.dataset.cpToggle;
           STATE.rsUncategorized = false;
+          STATE.rsUncatRs80 = false;
           if (STATE.rsConcepts.includes(cid)) {
             STATE.rsConcepts = STATE.rsConcepts.filter((x) => x !== cid);
           } else {
@@ -2046,8 +2564,21 @@
       })
     );
     document.getElementById("cpUncatBtn")?.addEventListener("click", () => {
-      STATE.rsUncategorized = !STATE.rsUncategorized;
+      STATE.rsUncategorized = !(STATE.rsUncategorized && !STATE.rsUncatRs80);
+      STATE.rsUncatRs80 = false;
       if (STATE.rsUncategorized) STATE.rsConcepts = [];
+      STATE.conceptPickerOpen = false;
+      STATE.rsWallLimit = 16;
+      STATE.rsTablePage = 1;
+      render();
+    });
+    document.getElementById("cpUncatRs80Btn")?.addEventListener("click", () => {
+      STATE.rsUncatRs80 = !STATE.rsUncatRs80;
+      STATE.rsUncategorized = STATE.rsUncatRs80;
+      if (STATE.rsUncatRs80) {
+        STATE.rsConcepts = [];
+        STATE.rsUniverse = "all";
+      }
       STATE.conceptPickerOpen = false;
       STATE.rsWallLimit = 16;
       STATE.rsTablePage = 1;
@@ -2056,6 +2587,7 @@
     document.getElementById("cpClearBtn")?.addEventListener("click", () => {
       STATE.rsConcepts = [];
       STATE.rsUncategorized = false;
+      STATE.rsUncatRs80 = false;
       STATE.conceptPickerSearch = "";
       STATE.rsWallLimit = 16;
       STATE.rsTablePage = 1;
@@ -2065,7 +2597,9 @@
     // Active filter chip removals & clear all
     root.querySelector("[data-rm-sector]")?.addEventListener("click", () => { STATE.rsSector = "ALL"; STATE.rsSub = "ALL"; render(); });
     root.querySelector("[data-rm-sub]")?.addEventListener("click", () => { STATE.rsSub = "ALL"; render(); });
-    document.getElementById("rmUncatChip")?.addEventListener("click", () => { STATE.rsUncategorized = false; render(); });
+    document.getElementById("rmUncatChip")?.addEventListener("click", () => { STATE.rsUncategorized = false; STATE.rsUncatRs80 = false; render(); });
+    document.getElementById("rmUncatRs80Chip")?.addEventListener("click", () => { STATE.rsUncatRs80 = false; STATE.rsUncategorized = false; render(); });
+    document.getElementById("syncFav1hBtn")?.addEventListener("click", openIntegrityModal);
     root.querySelectorAll("[data-rm-concept]").forEach((btn) =>
       btn.addEventListener("click", () => {
         STATE.rsConcepts = STATE.rsConcepts.filter((x) => x !== btn.dataset.rmConcept);
@@ -2076,6 +2610,7 @@
     );
     document.getElementById("goConceptPageBtn")?.addEventListener("click", () => {
       const c = cMap.get(STATE.rsConcepts[0]);
+      STATE.conceptTab = "rank";
       STATE.conceptCategory = c?.category || "ALL";
       STATE.conceptStateFilter = "ALL";
       STATE.conceptSearch = c?.name || "";
@@ -2087,6 +2622,7 @@
       STATE.rsSub = "ALL";
       STATE.rsConcepts = [];
       STATE.rsUncategorized = false;
+      STATE.rsUncatRs80 = false;
       STATE.rsFloor = 0;
       STATE.rsOnly1h = false;
       STATE.rsWatchlistOnly = false;

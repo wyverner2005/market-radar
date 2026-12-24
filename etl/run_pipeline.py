@@ -61,6 +61,7 @@ from .metrics import (
 )
 from .taxonomy import (
     apply_tw_subindustry,
+    get_external_source_freshness,
     load_taxonomy_files,
     resolve_market_concepts,
     sync_taxonomy_to_db,
@@ -275,11 +276,11 @@ def _select_1h_priority_queue(
     for st in surge[:260]:
         _enqueue(st, "P3")
 
-    # P4: Emerging & accelerating concept members
+    # P4: Early Rotation, Emerging & accelerating concept members
     emerging_cids = {
         c["concept_id"]
         for c in concepts
-        if c.get("state") in ("新興強勢", "動能加速")
+        if c.get("state") in ("族群萌芽", "新興強勢", "動能加速")
     }
     if not emerging_cids:
         emerging_cids = {c["concept_id"] for c in sorted(concepts, key=lambda x: x.get("rs_delta_5d", 0), reverse=True)[:8]}
@@ -441,8 +442,8 @@ def run_tw_pipeline(
     seen_date = official["twse_date"] or official["tpex_date"] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     lifecycle = sync_security_lifecycle(conn, "tw", stock_meta, seen_date, min_full_count=1500)
-    active_concepts, eligible_mems = resolve_market_concepts("tw", tax, stock_meta, seen_date)
-    auto_only = [m for m in eligible_mems if m.get("review_status") == "AUTO_RULE"]
+    active_concepts, eligible_mems, candidate_mems = resolve_market_concepts("tw", tax, stock_meta, seen_date)
+    auto_only = [m for m in eligible_mems if m.get("review_status") in ("AUTO_RULE", "AUTO_TPEX")]
     sync_taxonomy_to_db(conn, tax, market="tw", auto_memberships=auto_only)
     conn.commit()
 
@@ -451,7 +452,7 @@ def run_tw_pipeline(
     bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, symbols, force_full=force_full, market="tw")
     errors.extend(yf_errs)
 
-    print(f"[TW] Computing full-market RS, 33 L1 sectors, {len(active_concepts)} L3 concepts & 60D PIT replay...", flush=True)
+    print(f"[TW] Computing full-market RS, 33 L1 sectors, {len(active_concepts)} L3/L4 concepts & 60D PIT replay...", flush=True)
     analytics = build_market_analytics(
         market="tw",
         stock_meta=stock_meta,
@@ -462,7 +463,9 @@ def run_tw_pipeline(
         history_days=history_days,
         concepts_def=active_concepts,
         concept_memberships=eligible_mems,
+        candidate_memberships=candidate_mems,
         official_eligible_count=official.get("official_eligible_count") or len(stock_meta),
+        official_raw_count=official.get("official_raw_count") or official.get("official_eligible_count") or len(stock_meta),
     )
 
     all_y_syms = [s["yahoo_symbol"] for s in analytics["stocks"]]
@@ -488,23 +491,33 @@ def run_tw_pipeline(
         st["h1_tier"] = tier_by_sym.get(ys) or (entry.get("tier", "") if entry else "")
         st["sh"] = shard_for_code(st["code"])
 
+    ext_fresh = get_external_source_freshness(tax)
+    tw_freshness = {
+        "twse_tpex_daily": official["twse_date"] or official["tpex_date"] or analytics["as_of_date"],
+        "t86_institutional": official["t86_date"] or analytics["as_of_date"],
+        "yahoo_daily_1d": analytics["as_of_date"],
+        "tpex_industry_chain": (ext_fresh["tpex_industry_chain"].get("updated_at_utc") or "")[:10],
+        "unified_taxonomy": ext_fresh.get("unified_taxonomy_updated_at", ""),
+    }
     integrity = run_integrity_checks(
         market="tw",
         analytics=analytics,
         symbols_requested=len(stock_meta),
         symbols_succeeded=len(analytics["stocks"]),
         errors=errors,
+        source_freshness=tw_freshness,
     )
     analytics["integrity"] = integrity
-    analytics["universe_mode"] = "full_market_v2"
+    analytics["universe_mode"] = "full_market_v2.1"
     analytics["chart_shards"] = NUM_CHART_SHARDS
     c3d = integrity["coverage_3d"]
+    dh = integrity["data_health"]
     analytics["sources"] = {
         "official_daily_date": official["twse_date"] or official["tpex_date"],
         "t86_institutional_date": official["t86_date"],
         "price_history": "TWSE / TPEx OpenAPI + Yahoo Finance (Split/Div Adjusted, 220D)",
         "intraday_1h_coverage": f"Dynamic P1-P5: {c3d['h1_coverage']['count']} 檔 ({c3d['h1_coverage']['pct']}%)｜RS≥80 覆蓋 {c3d['h1_coverage']['rs80_pct']}%",
-        "taxonomy": f"Git taxonomy/ + SQLite ({len(analytics['concept_index'])} 概念族群)",
+        "taxonomy": f"Unified Theme DB v2.1 + TPEx 產業價值鏈 ({dh['concepts_total']} 族群，L2 {dh['l2_real_coverage_pct']}%，L3 {dh['l3_concept_coverage_pct']}%)",
     }
 
     save_snapshot(conn, "tw", analytics["as_of_date"], {k: v for k, v in analytics.items() if k not in ("stocks", "concepts_data")})
@@ -523,8 +536,8 @@ def run_tw_pipeline(
     _export_alpha_radar_contract(tax)
     print(
         f"[TW] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, "
-        f"concepts={len(analytics['concept_index'])}, 1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), "
-        f"integrity={integrity['status']}",
+        f"L2={dh['l2_real_coverage_pct']}%, L3={dh['l3_concept_coverage_pct']}% ({dh['concepts_total']} concepts), "
+        f"1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), integrity={integrity['status']}",
         flush=True,
     )
     return analytics
@@ -590,8 +603,8 @@ def run_us_pipeline(
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     lifecycle = sync_security_lifecycle(conn, "us", stock_meta, today_iso, min_full_count=3500)
-    active_concepts, eligible_mems = resolve_market_concepts("us", tax, stock_meta, today_iso)
-    auto_only = [m for m in eligible_mems if m.get("review_status") == "AUTO_RULE"]
+    active_concepts, eligible_mems, candidate_mems = resolve_market_concepts("us", tax, stock_meta, today_iso)
+    auto_only = [m for m in eligible_mems if m.get("review_status") in ("AUTO_RULE", "AUTO_ETF_VERIFIED")]
     sync_taxonomy_to_db(conn, tax, market="us", auto_memberships=auto_only)
     conn.commit()
 
@@ -603,7 +616,7 @@ def run_us_pipeline(
     bars_by_sym, yf_errs = _sync_yahoo_symbols_incremental(conn, all_symbols, force_full=force_full, market="us")
     errors.extend(yf_errs)
 
-    print(f"[US] Computing full-market RS, GICS 11 rotation, {len(active_concepts)} L3 concepts & 60D PIT replay...", flush=True)
+    print(f"[US] Computing full-market RS, GICS 11 rotation, {len(active_concepts)} L3/L4 concepts & 60D PIT replay...", flush=True)
     analytics = build_market_analytics(
         market="us",
         stock_meta=stock_meta,
@@ -614,7 +627,9 @@ def run_us_pipeline(
         history_days=history_days,
         concepts_def=active_concepts,
         concept_memberships=eligible_mems,
+        candidate_memberships=candidate_mems,
         official_eligible_count=us_stats.get("official_eligible_count") or len(stock_meta),
+        official_raw_count=us_stats.get("raw_directory_count") or us_stats.get("official_eligible_count") or len(stock_meta),
     )
 
     all_y_syms = [s["yahoo_symbol"] for s in analytics["stocks"]]
@@ -640,24 +655,33 @@ def run_us_pipeline(
         st["h1_tier"] = tier_by_sym.get(ys) or (entry.get("tier", "") if entry else "")
         st["sh"] = shard_for_code(st["code"])
 
+    ext_fresh = get_external_source_freshness(tax)
+    us_freshness = {
+        "nasdaq_nyse_directory": today_iso,
+        "yahoo_daily_1d": analytics["as_of_date"],
+        "us_thematic_etfs": (ext_fresh["us_thematic_etfs"].get("updated_at_utc") or "")[:10],
+        "unified_taxonomy": ext_fresh.get("unified_taxonomy_updated_at", ""),
+    }
     integrity = run_integrity_checks(
         market="us",
         analytics=analytics,
         symbols_requested=len(stock_meta),
         symbols_succeeded=len(analytics["stocks"]),
         errors=errors,
+        source_freshness=us_freshness,
     )
     analytics["integrity"] = integrity
-    analytics["universe_mode"] = "full_market_v2"
+    analytics["universe_mode"] = "full_market_v2.1"
     analytics["chart_shards"] = NUM_CHART_SHARDS
     analytics["exchange_counts"] = us_stats.get("exchange_counts", {})
     c3d = integrity["coverage_3d"]
+    dh = integrity["data_health"]
     analytics["sources"] = {
         "universe": "NYSE + NASDAQ + NYSE American Common Stocks + S&P Composite 1500 GICS",
         "sector_etfs": "SPDR GICS 11 Sector ETFs (XLK-XLB)",
         "price_history": "Yahoo Finance (Split & Dividend Adjusted, 220D)",
         "intraday_1h_coverage": f"Dynamic P1-P5: {c3d['h1_coverage']['count']} 檔 ({c3d['h1_coverage']['pct']}%)｜RS≥80 覆蓋 {c3d['h1_coverage']['rs80_pct']}%",
-        "taxonomy": f"Git taxonomy/ + SQLite ({len(analytics['concept_index'])} 概念族群)",
+        "taxonomy": f"Unified Theme DB v2.1 + 18 主題 ETF ({dh['concepts_total']} 族群，L2 {dh['l2_real_coverage_pct']}%，L3 {dh['l3_concept_coverage_pct']}%)",
     }
 
     save_snapshot(conn, "us", analytics["as_of_date"], {k: v for k, v in analytics.items() if k not in ("stocks", "concepts_data")})
@@ -676,8 +700,8 @@ def run_us_pipeline(
     _export_alpha_radar_contract(tax)
     print(
         f"[US] Done. as_of={analytics['as_of_date']}, stocks={len(analytics['stocks'])}/{len(stock_meta)}, "
-        f"concepts={len(analytics['concept_index'])}, 1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), "
-        f"integrity={integrity['status']}",
+        f"L2={dh['l2_real_coverage_pct']}%, L3={dh['l3_concept_coverage_pct']}% ({dh['concepts_total']} concepts), "
+        f"1H={c3d['h1_coverage']['count']} (RS>=80: {c3d['h1_coverage']['rs80_pct']}%), integrity={integrity['status']}",
         flush=True,
     )
     return analytics
@@ -801,13 +825,14 @@ def _export_market_sharded(market: str, analytics: dict[str, Any]) -> None:
     _write_json(snap_dir / f"{market}.json", analytics["replay_snapshots"].get(analytics["as_of_date"], {}))
 
 
-def export_health_manifest(conn: sqlite3.Connection) -> None:
-    """Write site/data/manifest.json with latest run timestamps and 3D coverage status per market."""
+def export_health_manifest(conn: sqlite3.Connection, tax: dict[str, Any] | None = None) -> None:
+    """Write site/data/manifest.json with latest run timestamps and V2.1 10-indicator Data Health."""
     manifest: dict[str, Any] = {
-        "schema_version": "2.0",
+        "schema_version": "2.1",
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "autonomous_mode": "Python 3.12 Stdlib Keep-Alive + TWSE/TPEx + Nasdaq Trader + SQLite Cache + GitHub Actions (Zero LLM)",
-        "universe_tier": "Full-Market V2.0 (TW All TWSE+TPEx Common · US NYSE/NASDAQ/AMEX Common · 127 Concepts)",
+        "autonomous_mode": "Python 3.12 + TWSE/TPEx + Nasdaq Trader + SQLite Cache + GitHub Actions (Zero LLM)",
+        "universe_tier": "Full-Market V2.1 (TW TWSE+TPEx Common · US NYSE/NASDAQ/AMEX Common · 150 Unified Themes)",
+        "source_freshness": get_external_source_freshness(tax) if tax else {},
         "markets": {},
     }
     for m in ("tw", "us", "global"):
@@ -827,6 +852,7 @@ def export_health_manifest(conn: sqlite3.Connection) -> None:
                 "status": row["status"],
                 "coverage_pct": row["coverage_pct"],
                 "coverage_3d": integ.get("coverage_3d", {}),
+                "data_health": integ.get("data_health", {}),
                 "symbols_succeeded": row["symbols_succeeded"],
                 "symbols_requested": row["symbols_requested"],
                 "integrity_status": row["integrity_status"],
@@ -837,16 +863,17 @@ def export_health_manifest(conn: sqlite3.Connection) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Market Radar V2.0 Full-Market Autonomous ETL Pipeline")
+    parser = argparse.ArgumentParser(description="Market Radar V2.1 Full-Market Autonomous ETL Pipeline")
     parser.add_argument("--market", choices=["tw", "us", "global", "all"], default="all")
     parser.add_argument("--force-full", action="store_true", help="Force full 2y history re-fetch")
     parser.add_argument("--backfill-days", type=int, default=60, help="Replay/matrix lookback trading days")
     parser.add_argument("--max-1h-seconds", type=int, default=DEFAULT_MAX_1H_SECONDS, help="Per-market 1H time budget in seconds")
     parser.add_argument("--respect-schedule", action="store_true", help="Respect market close & DST guard")
+    parser.add_argument("--refresh-external-taxonomy", action="store_true", help="Force refresh TPEx chains & US ETF holdings")
     args = parser.parse_args()
 
     markets = ["tw", "us", "global"] if args.market == "all" else [args.market]
-    tax = load_taxonomy_files()
+    tax = load_taxonomy_files(refresh_external=args.refresh_external_taxonomy)
     conn = get_conn()
     try:
         for m in markets:
@@ -862,7 +889,7 @@ def main() -> int:
                 run_us_pipeline(conn, tax, force_full=args.force_full, history_days=args.backfill_days, max_1h_seconds=args.max_1h_seconds)
             elif m == "global":
                 run_global_pipeline(conn, force_full=args.force_full)
-        export_health_manifest(conn)
+        export_health_manifest(conn, tax=tax)
     finally:
         conn.close()
     return 0

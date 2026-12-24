@@ -1,0 +1,3431 @@
+{
+ "source": "Official Issuer Public Daily ETF Disclosures (Global X / ARK / SPDR / First Trust / Defiance)",
+ "fetched_at_utc": "2026-12-24T04:09:30Z",
+ "etfs_ok": 18,
+ "etfs_total": 18,
+ "unique_us_tickers": 406,
+ "etfs": {
+  "AIQ": {
+   "ticker": "AIQ",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 67,
+   "holdings": [
+    {
+     "code": "ADBE",
+     "weight": 0.68,
+     "name": "ADOBE INC"
+    },
+    {
+     "code": "SNPS",
+     "weight": 0.68,
+     "name": "SYNOPSYS INC"
+    },
+    {
+     "code": "NOW",
+     "weight": 0.67,
+     "name": "SERVICENOW INC"
+    },
+    {
+     "code": "CDNS",
+     "weight": 0.64,
+     "name": "CADENCE DESIGN SYS INC"
+    },
+    {
+     "code": "ZS",
+     "weight": 0.59,
+     "name": "ZSCALER INC"
+    },
+    {
+     "code": "NXPI",
+     "weight": 0.57,
+     "name": "NXP SEMICONDUCTORS NV"
+    },
+    {
+     "code": "HPE",
+     "weight": 0.55,
+     "name": "HEWLETT PACKARD ENTERPRISE"
+    },
+    {
+     "code": "DDOG",
+     "weight": 0.54,
+     "name": "DATADOG INC - CLASS A"
+    },
+    {
+     "code": "OKTA",
+     "weight": 0.49,
+     "name": "OKTA INC"
+    },
+    {
+     "code": "DXC",
+     "weight": 0.44,
+     "name": "DXC TECHNOLOGY CO"
+    },
+    {
+     "code": "G",
+     "weight": 0.41,
+     "name": "GENPACT LTD"
+    },
+    {
+     "code": "NOK",
+     "weight": 0.4,
+     "name": "NOKIA CORP-SPON ADR"
+    },
+    {
+     "code": "CCC",
+     "weight": 0.39,
+     "name": "CCC INTELLIGENT SOLUTIONS HO"
+    },
+    {
+     "code": "SNAP",
+     "weight": 0.38,
+     "name": "SNAP INC - A"
+    },
+    {
+     "code": "GLOB",
+     "weight": 0.38,
+     "name": "GLOBANT SA"
+    },
+    {
+     "code": "DT",
+     "weight": 0.37,
+     "name": "DYNATRACE INC"
+    },
+    {
+     "code": "TRI",
+     "weight": 0.37,
+     "name": "THOMSON REUTERS CORP"
+    },
+    {
+     "code": "GEHC",
+     "weight": 0.37,
+     "name": "GE HEALTHCARE TECHNOLOGY"
+    },
+    {
+     "code": "WDAY",
+     "weight": 0.37,
+     "name": "WORKDAY INC-CLASS A"
+    },
+    {
+     "code": "ZBRA",
+     "weight": 0.36,
+     "name": "ZEBRA TECHNOLOGIES CORP-CL A"
+    },
+    {
+     "code": "TDC",
+     "weight": 0.34,
+     "name": "TERADATA CORP"
+    },
+    {
+     "code": "WIX",
+     "weight": 0.33,
+     "name": "WIX.COM LTD"
+    },
+    {
+     "code": "ERIC",
+     "weight": 0.33,
+     "name": "ERICSSON (LM) TEL-SP ADR"
+    },
+    {
+     "code": "PEGA",
+     "weight": 0.31,
+     "name": "PEGASYSTEMS INC"
+    },
+    {
+     "code": "EFX",
+     "weight": 0.29,
+     "name": "EQUIFAX INC"
+    },
+    {
+     "code": "TWLO",
+     "weight": 0.27,
+     "name": "TWILIO INC - A"
+    },
+    {
+     "code": "PATH",
+     "weight": 0.25,
+     "name": "UIPATH INC - CLASS A"
+    },
+    {
+     "code": "SMCI",
+     "weight": 0.25,
+     "name": "SUPER MICRO COMPUTER INC"
+    },
+    {
+     "code": "CLS",
+     "weight": 0.22,
+     "name": "CELESTICA INC"
+    },
+    {
+     "code": "CRWV",
+     "weight": 0.21,
+     "name": "COREWEAVE INC-CL A"
+    },
+    {
+     "code": "QUBT",
+     "weight": 0.2,
+     "name": "QUANTUM COMPUTING INC"
+    },
+    {
+     "code": "AI",
+     "weight": 0.17,
+     "name": "C3.AI INC-A"
+    },
+    {
+     "code": "BIDU",
+     "weight": 0.17,
+     "name": "BAIDU INC - SPON ADR"
+    },
+    {
+     "code": "PLTR",
+     "weight": 4.84,
+     "name": "PALANTIR TECHNOLOGIES INC-A"
+    },
+    {
+     "code": "ANT",
+     "weight": 4.23,
+     "name": "ANTHROPIC PBC-CL A"
+    },
+    {
+     "code": "SPCX",
+     "weight": 3.77,
+     "name": "SPACE EXPLORATION TECH CORP"
+    },
+    {
+     "code": "TSLA",
+     "weight": 3.54,
+     "name": "TESLA INC"
+    },
+    {
+     "code": "MSFT",
+     "weight": 3.47,
+     "name": "MICROSOFT CORP"
+    },
+    {
+     "code": "META",
+     "weight": 3.46,
+     "name": "META PLATFORMS INC"
+    },
+    {
+     "code": "AMZN",
+     "weight": 3.36,
+     "name": "AMAZON.COM INC"
+    },
+    {
+     "code": "CSCO",
+     "weight": 3.34,
+     "name": "CISCO SYSTEMS INC"
+    },
+    {
+     "code": "AAPL",
+     "weight": 3.06,
+     "name": "APPLE INC"
+    },
+    {
+     "code": "AVGO",
+     "weight": 2.93,
+     "name": "BROADCOM INC"
+    },
+    {
+     "code": "ORCL",
+     "weight": 2.82,
+     "name": "ORACLE CORP"
+    },
+    {
+     "code": "NFLX",
+     "weight": 2.7,
+     "name": "NETFLIX INC"
+    },
+    {
+     "code": "GOOGL",
+     "weight": 2.62,
+     "name": "ALPHABET INC-CL A"
+    },
+    {
+     "code": "AMD",
+     "weight": 2.6,
+     "name": "ADVANCED MICRO DEVICES"
+    },
+    {
+     "code": "TSM",
+     "weight": 2.42,
+     "name": "TAIWAN SEMICONDUCTOR-SP ADR"
+    },
+    {
+     "code": "MU",
+     "weight": 2.24,
+     "name": "MICRON TECHNOLOGY INC"
+    },
+    {
+     "code": "IBM",
+     "weight": 2.2,
+     "name": "INTL BUSINESS MACHINES CORP"
+    },
+    {
+     "code": "SAP",
+     "weight": 2.08,
+     "name": "SAP SE-SPONSORED ADR"
+    },
+    {
+     "code": "NVDA",
+     "weight": 1.94,
+     "name": "NVIDIA CORP"
+    },
+    {
+     "code": "SHOP",
+     "weight": 1.82,
+     "name": "SHOPIFY INC - CLASS A"
+    },
+    {
+     "code": "BABA",
+     "weight": 1.7,
+     "name": "ALIBABA GROUP HOLDING-SP ADR"
+    },
+    {
+     "code": "INTC",
+     "weight": 1.66,
+     "name": "INTEL CORP"
+    },
+    {
+     "code": "QCOM",
+     "weight": 1.44,
+     "name": "QUALCOMM INC"
+    },
+    {
+     "code": "APP",
+     "weight": 1.27,
+     "name": "APPLOVIN CORP-CLASS A"
+    },
+    {
+     "code": "MRVL",
+     "weight": 1.2,
+     "name": "MARVELL TECHNOLOGY INC"
+    },
+    {
+     "code": "ACN",
+     "weight": 1.14,
+     "name": "ACCENTURE PLC-CL A"
+    },
+    {
+     "code": "STX",
+     "weight": 1.13,
+     "name": "SEAGATE TECHNOLOGY HOLDINGS"
+    },
+    {
+     "code": "CRM",
+     "weight": 1.05,
+     "name": "SALESFORCE INC"
+    },
+    {
+     "code": "UBER",
+     "weight": 1.04,
+     "name": "UBER TECHNOLOGIES INC"
+    },
+    {
+     "code": "SNOW",
+     "weight": 0.85,
+     "name": "SNOWFLAKE INC"
+    },
+    {
+     "code": "HUT",
+     "weight": 0.14,
+     "name": "HUT 8 CORP"
+    },
+    {
+     "code": "AMBA",
+     "weight": 0.14,
+     "name": "AMBARELLA INC"
+    },
+    {
+     "code": "SOUN",
+     "weight": 0.12,
+     "name": "SOUNDHOUND AI INC-A"
+    },
+    {
+     "code": "PONY",
+     "weight": 0.12,
+     "name": "PONY AI INC"
+    }
+   ]
+  },
+  "BOTZ": {
+   "ticker": "BOTZ",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 26,
+   "holdings": [
+    {
+     "code": "HSAI",
+     "weight": 0.63,
+     "name": "HESAI GROUP"
+    },
+    {
+     "code": "OUST",
+     "weight": 0.59,
+     "name": "OUSTER INC"
+    },
+    {
+     "code": "PRCT",
+     "weight": 0.51,
+     "name": "PROCEPT BIOROBOTICS CORP"
+    },
+    {
+     "code": "BIDU",
+     "weight": 0.43,
+     "name": "BAIDU INC - SPON ADR"
+    },
+    {
+     "code": "OMCL",
+     "weight": 0.41,
+     "name": "OMNICELL INC"
+    },
+    {
+     "code": "ALNT",
+     "weight": 0.39,
+     "name": "ALLIENT INC"
+    },
+    {
+     "code": "AVEX",
+     "weight": 0.31,
+     "name": "AEVEX CORP-CL A"
+    },
+    {
+     "code": "PONY",
+     "weight": 0.3,
+     "name": "PONY AI INC"
+    },
+    {
+     "code": "WRD",
+     "weight": 0.28,
+     "name": "WERIDE INC-ADR"
+    },
+    {
+     "code": "MOG.A",
+     "weight": 0.24,
+     "name": "MOOG INC-CLASS A"
+    },
+    {
+     "code": "XPEV",
+     "weight": 0.18,
+     "name": "XPENG INC - ADR"
+    },
+    {
+     "code": "UMAC",
+     "weight": 0.17,
+     "name": "UNUSUAL MACHINES INC /US"
+    },
+    {
+     "code": "ISRG",
+     "weight": 10.46,
+     "name": "INTUITIVE SURGICAL INC"
+    },
+    {
+     "code": "NVDA",
+     "weight": 5.6,
+     "name": "NVIDIA CORP"
+    },
+    {
+     "code": "TSLA",
+     "weight": 2.46,
+     "name": "TESLA INC"
+    },
+    {
+     "code": "CGNX",
+     "weight": 2.35,
+     "name": "COGNEX CORP"
+    },
+    {
+     "code": "DE",
+     "weight": 2.03,
+     "name": "DEERE & CO"
+    },
+    {
+     "code": "GOOGL",
+     "weight": 1.91,
+     "name": "ALPHABET INC-CL A"
+    },
+    {
+     "code": "AUR",
+     "weight": 1.7,
+     "name": "AURORA INNOVATION INC"
+    },
+    {
+     "code": "SYM",
+     "weight": 1.25,
+     "name": "SYMBOTIC INC"
+    },
+    {
+     "code": "ROK",
+     "weight": 1.11,
+     "name": "ROCKWELL AUTOMATION INC"
+    },
+    {
+     "code": "EH",
+     "weight": 0.04,
+     "name": "EHANG HOLDINGS LTD-SPS ADR"
+    },
+    {
+     "code": "RR",
+     "weight": 0.04,
+     "name": "RICHTECH ROBOTICS INC-CL B"
+    },
+    {
+     "code": "NOVT",
+     "weight": 0.13,
+     "name": "NOVANTA INC"
+    },
+    {
+     "code": "KDK",
+     "weight": 0.07,
+     "name": "KODIAK AI INC"
+    },
+    {
+     "code": "SERV",
+     "weight": 0.05,
+     "name": "SERVE ROBOTICS INC"
+    }
+   ]
+  },
+  "ROBT": {
+   "ticker": "ROBT",
+   "issuer": "First Trust",
+   "status": "OK",
+   "as_of": "",
+   "count": 72,
+   "holdings": [
+    {
+     "code": "HOME",
+     "weight": 0.0,
+     "name": ""
+    },
+    {
+     "code": "AVAV",
+     "weight": 0.0,
+     "name": "AeroVironment, Inc."
+    },
+    {
+     "code": "CSCO",
+     "weight": 0.0,
+     "name": "Cisco Systems, Inc."
+    },
+    {
+     "code": "S",
+     "weight": 0.0,
+     "name": "SentinelOne, Inc. (Class A)"
+    },
+    {
+     "code": "PLTR",
+     "weight": 0.0,
+     "name": "Palantir Technologies Inc. (Class A)"
+    },
+    {
+     "code": "PANW",
+     "weight": 0.0,
+     "name": "Palo Alto Networks, Inc."
+    },
+    {
+     "code": "NET",
+     "weight": 0.0,
+     "name": "Cloudflare, Inc. (Class A)"
+    },
+    {
+     "code": "META",
+     "weight": 0.0,
+     "name": "Meta Platforms, Inc. (Class A)"
+    },
+    {
+     "code": "IBM",
+     "weight": 0.0,
+     "name": "International Business Machines Corporation"
+    },
+    {
+     "code": "TEM",
+     "weight": 0.0,
+     "name": "Tempus AI, Inc. (Class A)"
+    },
+    {
+     "code": "DT",
+     "weight": 0.0,
+     "name": "Dynatrace, Inc."
+    },
+    {
+     "code": "ILMN",
+     "weight": 0.0,
+     "name": "Illumina, Inc."
+    },
+    {
+     "code": "MBLY",
+     "weight": 0.0,
+     "name": "Mobileye Global Inc. (Class A)"
+    },
+    {
+     "code": "APPN",
+     "weight": 0.0,
+     "name": "Appian Corporation"
+    },
+    {
+     "code": "ISRG",
+     "weight": 0.0,
+     "name": "Intuitive Surgical, Inc."
+    },
+    {
+     "code": "NICE",
+     "weight": 0.0,
+     "name": "NICE Ltd. (ADR)"
+    },
+    {
+     "code": "SNPS",
+     "weight": 0.0,
+     "name": "Synopsys, Inc."
+    },
+    {
+     "code": "BIDU",
+     "weight": 0.0,
+     "name": "Baidu, Inc. (ADR)"
+    },
+    {
+     "code": "RXRX",
+     "weight": 0.0,
+     "name": "Recursion Pharmaceuticals, Inc. (Class A)"
+    },
+    {
+     "code": "BABA",
+     "weight": 0.0,
+     "name": "Alibaba Group Holding Limited (ADR)"
+    },
+    {
+     "code": "PEGA",
+     "weight": 0.0,
+     "name": "Pegasystems Inc."
+    },
+    {
+     "code": "CDNS",
+     "weight": 0.0,
+     "name": "Cadence Design Systems, Inc."
+    },
+    {
+     "code": "BBAI",
+     "weight": 0.0,
+     "name": "BigBear.ai Holdings, Inc."
+    },
+    {
+     "code": "NOW",
+     "weight": 0.0,
+     "name": "ServiceNow, Inc."
+    },
+    {
+     "code": "SYM",
+     "weight": 0.0,
+     "name": "Symbotic Inc. (Class A)"
+    },
+    {
+     "code": "CRM",
+     "weight": 0.0,
+     "name": "Salesforce, Inc."
+    },
+    {
+     "code": "PATH",
+     "weight": 0.0,
+     "name": "UiPath, Inc. (Class A)"
+    },
+    {
+     "code": "PRLB",
+     "weight": 0.0,
+     "name": "Proto Labs, Inc."
+    },
+    {
+     "code": "AVGO",
+     "weight": 0.0,
+     "name": "Broadcom Inc."
+    },
+    {
+     "code": "MU",
+     "weight": 0.0,
+     "name": "Micron Technology, Inc."
+    },
+    {
+     "code": "AMD",
+     "weight": 0.0,
+     "name": "Advanced Micro Devices, Inc."
+    },
+    {
+     "code": "MRVL",
+     "weight": 0.0,
+     "name": "Marvell Technology, Inc."
+    },
+    {
+     "code": "AMZN",
+     "weight": 0.0,
+     "name": "Amazon.com, Inc."
+    },
+    {
+     "code": "NXPI",
+     "weight": 0.0,
+     "name": "NXP Semiconductors N.V."
+    },
+    {
+     "code": "ROK",
+     "weight": 0.0,
+     "name": "Rockwell Automation, Inc."
+    },
+    {
+     "code": "GOOGL",
+     "weight": 0.0,
+     "name": "Alphabet Inc. (Class A)"
+    },
+    {
+     "code": "CGNX",
+     "weight": 0.0,
+     "name": "Cognex Corporation"
+    },
+    {
+     "code": "AI",
+     "weight": 0.0,
+     "name": "C3.ai, Inc. (Class A)"
+    },
+    {
+     "code": "KLAC",
+     "weight": 0.0,
+     "name": "KLA Corporation"
+    },
+    {
+     "code": "QCOM",
+     "weight": 0.0,
+     "name": "QUALCOMM Incorporated"
+    },
+    {
+     "code": "TSM",
+     "weight": 0.0,
+     "name": "Taiwan Semiconductor Manufacturing Company Limited (ADR)"
+    },
+    {
+     "code": "MSFT",
+     "weight": 0.0,
+     "name": "Microsoft Corporation"
+    },
+    {
+     "code": "TER",
+     "weight": 0.0,
+     "name": "Teradyne, Inc."
+    },
+    {
+     "code": "LRCX",
+     "weight": 0.0,
+     "name": "Lam Research Corporation"
+    },
+    {
+     "code": "AMBA",
+     "weight": 0.0,
+     "name": "Ambarella, Inc."
+    },
+    {
+     "code": "NVDA",
+     "weight": 0.0,
+     "name": "NVIDIA Corporation"
+    },
+    {
+     "code": "AKAM",
+     "weight": 0.0,
+     "name": "Akamai Technologies, Inc."
+    },
+    {
+     "code": "ANET",
+     "weight": 0.0,
+     "name": "Arista Networks, Inc."
+    },
+    {
+     "code": "DDOG",
+     "weight": 0.0,
+     "name": "Datadog, Inc. (Class A)"
+    },
+    {
+     "code": "SPCX",
+     "weight": 0.0,
+     "name": "Space Exploration Technologies Corp. (Class A)"
+    },
+    {
+     "code": "NOC",
+     "weight": 0.0,
+     "name": "Northrop Grumman Corporation"
+    },
+    {
+     "code": "EMR",
+     "weight": 0.0,
+     "name": "Emerson Electric Co."
+    },
+    {
+     "code": "GXO",
+     "weight": 0.0,
+     "name": "GXO Logistics, Inc."
+    },
+    {
+     "code": "JD",
+     "weight": 0.0,
+     "name": "JD.com, Inc. (ADR)"
+    },
+    {
+     "code": "PTC",
+     "weight": 0.0,
+     "name": "PTC Inc."
+    },
+    {
+     "code": "SNOW",
+     "weight": 0.0,
+     "name": "Snowflake Inc. (Class A)"
+    },
+    {
+     "code": "APTV",
+     "weight": 0.0,
+     "name": "Aptiv Plc"
+    },
+    {
+     "code": "BL",
+     "weight": 0.0,
+     "name": "BlackLine, Inc."
+    },
+    {
+     "code": "MDT",
+     "weight": 0.0,
+     "name": "Medtronic Plc"
+    },
+    {
+     "code": "AAPL",
+     "weight": 0.0,
+     "name": "Apple Inc."
+    },
+    {
+     "code": "CTSH",
+     "weight": 0.0,
+     "name": "Cognizant Technology Solutions Corporation"
+    },
+    {
+     "code": "DE",
+     "weight": 0.0,
+     "name": "Deere & Company"
+    },
+    {
+     "code": "INTC",
+     "weight": 0.0,
+     "name": "Intel Corporation"
+    },
+    {
+     "code": "MGA",
+     "weight": 0.0,
+     "name": "Magna International Inc."
+    },
+    {
+     "code": "TSLA",
+     "weight": 0.0,
+     "name": "Tesla, Inc."
+    },
+    {
+     "code": "ESTC",
+     "weight": 0.0,
+     "name": "Elastic N.V."
+    },
+    {
+     "code": "JNJ",
+     "weight": 0.0,
+     "name": "Johnson & Johnson"
+    },
+    {
+     "code": "ADBE",
+     "weight": 0.0,
+     "name": "Adobe Incorporated"
+    },
+    {
+     "code": "ADSK",
+     "weight": 0.0,
+     "name": "Autodesk, Inc."
+    },
+    {
+     "code": "OMCL",
+     "weight": 0.0,
+     "name": "Omnicell, Inc."
+    },
+    {
+     "code": "SYK",
+     "weight": 0.0,
+     "name": "Stryker Corporation"
+    },
+    {
+     "code": "MDB",
+     "weight": 0.0,
+     "name": "MongoDB, Inc."
+    }
+   ]
+  },
+  "QTUM": {
+   "ticker": "QTUM",
+   "issuer": "Defiance",
+   "status": "OK",
+   "as_of": "2026-12-24",
+   "count": 23,
+   "holdings": [
+    {
+     "code": "IQMX",
+     "weight": 1.4,
+     "name": "IQMX"
+    },
+    {
+     "code": "LSCC",
+     "weight": 1.4,
+     "name": "LSCC"
+    },
+    {
+     "code": "PSQL",
+     "weight": 1.4,
+     "name": "PSQL"
+    },
+    {
+     "code": "AVGO",
+     "weight": 1.4,
+     "name": "AVGO"
+    },
+    {
+     "code": "ARM",
+     "weight": 1.4,
+     "name": "ARM"
+    },
+    {
+     "code": "QNT",
+     "weight": 1.4,
+     "name": "QNT"
+    },
+    {
+     "code": "ORCL",
+     "weight": 1.4,
+     "name": "ORCL"
+    },
+    {
+     "code": "COHR",
+     "weight": 1.4,
+     "name": "COHR"
+    },
+    {
+     "code": "CRWV",
+     "weight": 1.4,
+     "name": "CRWV"
+    },
+    {
+     "code": "ALAB",
+     "weight": 1.4,
+     "name": "ALAB"
+    },
+    {
+     "code": "AMD",
+     "weight": 1.4,
+     "name": "AMD"
+    },
+    {
+     "code": "INFQ",
+     "weight": 1.4,
+     "name": "INFQ"
+    },
+    {
+     "code": "NET",
+     "weight": 1.4,
+     "name": "NET"
+    },
+    {
+     "code": "MRVL",
+     "weight": 1.4,
+     "name": "MRVL"
+    },
+    {
+     "code": "RGTI",
+     "weight": 1.4,
+     "name": "RGTI"
+    },
+    {
+     "code": "ARQQ",
+     "weight": 1.4,
+     "name": "ARQQ"
+    },
+    {
+     "code": "TSEM",
+     "weight": 1.4,
+     "name": "TSEM"
+    },
+    {
+     "code": "STM",
+     "weight": 1.4,
+     "name": "STM"
+    },
+    {
+     "code": "IONQ",
+     "weight": 1.4,
+     "name": "IONQ"
+    },
+    {
+     "code": "NVEC",
+     "weight": 1.4,
+     "name": "NVEC"
+    },
+    {
+     "code": "ON",
+     "weight": 1.4,
+     "name": "ON"
+    },
+    {
+     "code": "PLTR",
+     "weight": 1.4,
+     "name": "PLTR"
+    },
+    {
+     "code": "CSCO",
+     "weight": 1.4,
+     "name": "CSCO"
+    }
+   ]
+  },
+  "XSD": {
+   "ticker": "XSD",
+   "issuer": "SPDR",
+   "status": "OK",
+   "as_of": "22-Dec-2026",
+   "count": 44,
+   "holdings": [
+    {
+     "code": "LSCC",
+     "weight": 3.395,
+     "name": "LATTICE SEMICONDUCTOR CORP"
+    },
+    {
+     "code": "AVGO",
+     "weight": 3.106,
+     "name": "BROADCOM INC"
+    },
+    {
+     "code": "CBRS",
+     "weight": 3.047,
+     "name": "CEREBRAS SYSTEMS INC   A"
+    },
+    {
+     "code": "RMBS",
+     "weight": 2.931,
+     "name": "RAMBUS INC"
+    },
+    {
+     "code": "SITM",
+     "weight": 2.906,
+     "name": "SITIME CORP"
+    },
+    {
+     "code": "SMTC",
+     "weight": 2.846,
+     "name": "SEMTECH CORP"
+    },
+    {
+     "code": "MTSI",
+     "weight": 2.818,
+     "name": "MACOM TECHNOLOGY SOLUTIONS H"
+    },
+    {
+     "code": "ALGM",
+     "weight": 2.811,
+     "name": "ALLEGRO MICROSYSTEMS INC"
+    },
+    {
+     "code": "PI",
+     "weight": 2.767,
+     "name": "IMPINJ INC"
+    },
+    {
+     "code": "AMD",
+     "weight": 2.744,
+     "name": "ADVANCED MICRO DEVICES"
+    },
+    {
+     "code": "MCHP",
+     "weight": 2.743,
+     "name": "MICROCHIP TECHNOLOGY INC"
+    },
+    {
+     "code": "ALAB",
+     "weight": 2.739,
+     "name": "ASTERA LABS INC"
+    },
+    {
+     "code": "MXL",
+     "weight": 2.727,
+     "name": "MAXLINEAR INC"
+    },
+    {
+     "code": "ON",
+     "weight": 2.666,
+     "name": "ON SEMICONDUCTOR"
+    },
+    {
+     "code": "MRVL",
+     "weight": 2.652,
+     "name": "MARVELL TECHNOLOGY INC"
+    },
+    {
+     "code": "MU",
+     "weight": 2.645,
+     "name": "MICRON TECHNOLOGY INC"
+    },
+    {
+     "code": "MPWR",
+     "weight": 2.639,
+     "name": "MONOLITHIC POWER SYSTEMS INC"
+    },
+    {
+     "code": "FSLR",
+     "weight": 2.63,
+     "name": "FIRST SOLAR INC"
+    },
+    {
+     "code": "ADI",
+     "weight": 2.607,
+     "name": "ANALOG DEVICES INC"
+    },
+    {
+     "code": "CRUS",
+     "weight": 2.595,
+     "name": "CIRRUS LOGIC INC"
+    },
+    {
+     "code": "TXN",
+     "weight": 2.591,
+     "name": "TEXAS INSTRUMENTS INC"
+    },
+    {
+     "code": "IONQ",
+     "weight": 2.568,
+     "name": "IONQ INC"
+    },
+    {
+     "code": "NVDA",
+     "weight": 2.566,
+     "name": "NVIDIA CORP"
+    },
+    {
+     "code": "SYNA",
+     "weight": 2.56,
+     "name": "SYNAPTICS INC"
+    },
+    {
+     "code": "NXPI",
+     "weight": 2.555,
+     "name": "NXP SEMICONDUCTORS NV"
+    },
+    {
+     "code": "RGTI",
+     "weight": 2.546,
+     "name": "RIGETTI COMPUTING INC"
+    },
+    {
+     "code": "SWKS",
+     "weight": 2.543,
+     "name": "SKYWORKS SOLUTIONS INC"
+    },
+    {
+     "code": "SLAB",
+     "weight": 2.542,
+     "name": "SILICON LABORATORIES INC"
+    },
+    {
+     "code": "QCOM",
+     "weight": 2.539,
+     "name": "QUALCOMM INC"
+    },
+    {
+     "code": "OLED",
+     "weight": 2.503,
+     "name": "UNIVERSAL DISPLAY CORP"
+    },
+    {
+     "code": "CRDO",
+     "weight": 2.501,
+     "name": "CREDO TECHNOLOGY GROUP HOLDI"
+    },
+    {
+     "code": "INTC",
+     "weight": 2.496,
+     "name": "INTEL CORP"
+    },
+    {
+     "code": "DIOD",
+     "weight": 2.367,
+     "name": "DIODES INC"
+    },
+    {
+     "code": "PENG",
+     "weight": 2.047,
+     "name": "PENGUIN SOLUTIONS INC"
+    },
+    {
+     "code": "POWI",
+     "weight": 1.994,
+     "name": "POWER INTEGRATIONS INC"
+    },
+    {
+     "code": "NVTS",
+     "weight": 1.558,
+     "name": "NAVITAS SEMICONDUCTOR CORP"
+    },
+    {
+     "code": "AMBA",
+     "weight": 1.402,
+     "name": "AMBARELLA INC"
+    },
+    {
+     "code": "AMBQ",
+     "weight": 0.931,
+     "name": "AMBIQ MICRO INC"
+    },
+    {
+     "code": "WOLF",
+     "weight": 0.821,
+     "name": "WOLFSPEED INC"
+    },
+    {
+     "code": "CEVA",
+     "weight": 0.583,
+     "name": "CEVA INC"
+    },
+    {
+     "code": "AOSL",
+     "weight": 0.564,
+     "name": "ALPHA + OMEGA SEMICONDUCTOR"
+    },
+    {
+     "code": "KOPN",
+     "weight": 0.47,
+     "name": "KOPIN CORP"
+    },
+    {
+     "code": "NVEC",
+     "weight": 0.347,
+     "name": "NVE CORP"
+    },
+    {
+     "code": "INDI",
+     "weight": 0.311,
+     "name": "INDIE SEMICONDUCTOR INC A"
+    }
+   ]
+  },
+  "FTXL": {
+   "ticker": "FTXL",
+   "issuer": "First Trust",
+   "status": "OK",
+   "as_of": "",
+   "count": 38,
+   "holdings": [
+    {
+     "code": "HOME",
+     "weight": 0.0,
+     "name": ""
+    },
+    {
+     "code": "AVGO",
+     "weight": 0.0,
+     "name": "Broadcom Inc."
+    },
+    {
+     "code": "QCOM",
+     "weight": 0.0,
+     "name": "QUALCOMM Incorporated"
+    },
+    {
+     "code": "MU",
+     "weight": 0.0,
+     "name": "Micron Technology, Inc."
+    },
+    {
+     "code": "INTC",
+     "weight": 0.0,
+     "name": "Intel Corporation"
+    },
+    {
+     "code": "NVDA",
+     "weight": 0.0,
+     "name": "NVIDIA Corporation"
+    },
+    {
+     "code": "NXPI",
+     "weight": 0.0,
+     "name": "NXP Semiconductors N.V."
+    },
+    {
+     "code": "TXN",
+     "weight": 0.0,
+     "name": "Texas Instruments Incorporated"
+    },
+    {
+     "code": "AMD",
+     "weight": 0.0,
+     "name": "Advanced Micro Devices, Inc."
+    },
+    {
+     "code": "ADI",
+     "weight": 0.0,
+     "name": "Analog Devices, Inc."
+    },
+    {
+     "code": "ON",
+     "weight": 0.0,
+     "name": "ON Semiconductor Corporation"
+    },
+    {
+     "code": "KLAC",
+     "weight": 0.0,
+     "name": "KLA Corporation"
+    },
+    {
+     "code": "MRVL",
+     "weight": 0.0,
+     "name": "Marvell Technology, Inc."
+    },
+    {
+     "code": "MCHP",
+     "weight": 0.0,
+     "name": "Microchip Technology Incorporated"
+    },
+    {
+     "code": "AMAT",
+     "weight": 0.0,
+     "name": "Applied Materials, Inc."
+    },
+    {
+     "code": "ENTG",
+     "weight": 0.0,
+     "name": "Entegris, Inc."
+    },
+    {
+     "code": "LRCX",
+     "weight": 0.0,
+     "name": "Lam Research Corporation"
+    },
+    {
+     "code": "AMKR",
+     "weight": 0.0,
+     "name": "Amkor Technology, Inc."
+    },
+    {
+     "code": "MPWR",
+     "weight": 0.0,
+     "name": "Monolithic Power Systems, Inc."
+    },
+    {
+     "code": "TER",
+     "weight": 0.0,
+     "name": "Teradyne, Inc."
+    },
+    {
+     "code": "CRUS",
+     "weight": 0.0,
+     "name": "Cirrus Logic, Inc."
+    },
+    {
+     "code": "RMBS",
+     "weight": 0.0,
+     "name": "Rambus Inc."
+    },
+    {
+     "code": "VSH",
+     "weight": 0.0,
+     "name": "Vishay Intertechnology, Inc."
+    },
+    {
+     "code": "LSCC",
+     "weight": 0.0,
+     "name": "Lattice Semiconductor Corporation"
+    },
+    {
+     "code": "DIOD",
+     "weight": 0.0,
+     "name": "Diodes Incorporated"
+    },
+    {
+     "code": "MTSI",
+     "weight": 0.0,
+     "name": "MACOM Technology Solutions Holdings, Inc."
+    },
+    {
+     "code": "ONTO",
+     "weight": 0.0,
+     "name": "Onto Innovation Inc."
+    },
+    {
+     "code": "AEIS",
+     "weight": 0.0,
+     "name": "Advanced Energy Industries, Inc."
+    },
+    {
+     "code": "COHR",
+     "weight": 0.0,
+     "name": "Coherent Corp."
+    },
+    {
+     "code": "SMTC",
+     "weight": 0.0,
+     "name": "Semtech Corporation"
+    },
+    {
+     "code": "AVT",
+     "weight": 0.0,
+     "name": "Avnet, Inc."
+    },
+    {
+     "code": "CRDO",
+     "weight": 0.0,
+     "name": "Credo Technology Group Holding Ltd"
+    },
+    {
+     "code": "ALAB",
+     "weight": 0.0,
+     "name": "Astera Labs, Inc."
+    },
+    {
+     "code": "FORM",
+     "weight": 0.0,
+     "name": "FormFactor, Inc."
+    },
+    {
+     "code": "ADEA",
+     "weight": 0.0,
+     "name": "Adeia Inc."
+    },
+    {
+     "code": "AXTI",
+     "weight": 0.0,
+     "name": "AXT, Inc."
+    },
+    {
+     "code": "UCTT",
+     "weight": 0.0,
+     "name": "Ultra Clean Holdings, Inc."
+    },
+    {
+     "code": "ACMR",
+     "weight": 0.0,
+     "name": "ACM Research, Inc. (Class A)"
+    }
+   ]
+  },
+  "CLOU": {
+   "ticker": "CLOU",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 37,
+   "holdings": [
+    {
+     "code": "PUBM",
+     "weight": 0.57,
+     "name": "PUBMATIC INC-CLASS A"
+    },
+    {
+     "code": "AI",
+     "weight": 0.48,
+     "name": "C3.AI INC-A"
+    },
+    {
+     "code": "YEXT",
+     "weight": 0.42,
+     "name": "YEXT INC"
+    },
+    {
+     "code": "VNET",
+     "weight": 0.4,
+     "name": "VNET GROUP INCORPORATION"
+    },
+    {
+     "code": "ORCL",
+     "weight": 0.36,
+     "name": "ORACLE CORP"
+    },
+    {
+     "code": "IBM",
+     "weight": 0.32,
+     "name": "INTL BUSINESS MACHINES CORP"
+    },
+    {
+     "code": "KC",
+     "weight": 0.23,
+     "name": "KINGSOFT CLOUD HOLDINGS-ADR"
+    },
+    {
+     "code": "BABA",
+     "weight": 0.22,
+     "name": "ALIBABA GROUP HOLDING-SP ADR"
+    },
+    {
+     "code": "NET",
+     "weight": 5.97,
+     "name": "CLOUDFLARE INC - CLASS A"
+    },
+    {
+     "code": "AKAM",
+     "weight": 5.58,
+     "name": "AKAMAI TECHNOLOGIES INC"
+    },
+    {
+     "code": "ANT",
+     "weight": 5.55,
+     "name": "ANTHROPIC PBC-CL A"
+    },
+    {
+     "code": "ZS",
+     "weight": 5.21,
+     "name": "ZSCALER INC"
+    },
+    {
+     "code": "SHOP",
+     "weight": 4.59,
+     "name": "SHOPIFY INC - CLASS A"
+    },
+    {
+     "code": "QLYS",
+     "weight": 4.37,
+     "name": "QUALYS INC"
+    },
+    {
+     "code": "DOCN",
+     "weight": 4.29,
+     "name": "DIGITALOCEAN HOLDINGS INC"
+    },
+    {
+     "code": "DDOG",
+     "weight": 4.13,
+     "name": "DATADOG INC - CLASS A"
+    },
+    {
+     "code": "SNOW",
+     "weight": 4.02,
+     "name": "SNOWFLAKE INC"
+    },
+    {
+     "code": "BOX",
+     "weight": 3.9,
+     "name": "BOX INC - CLASS A"
+    },
+    {
+     "code": "ZM",
+     "weight": 3.68,
+     "name": "ZOOM COMMUNICATIONS INC"
+    },
+    {
+     "code": "DLR",
+     "weight": 3.67,
+     "name": "DIGITAL REALTY TRUST INC"
+    },
+    {
+     "code": "PAYC",
+     "weight": 3.61,
+     "name": "PAYCOM SOFTWARE INC"
+    },
+    {
+     "code": "PCOR",
+     "weight": 3.6,
+     "name": "PROCORE TECHNOLOGIES INC"
+    },
+    {
+     "code": "DBX",
+     "weight": 3.23,
+     "name": "DROPBOX INC-CLASS A"
+    },
+    {
+     "code": "TWLO",
+     "weight": 3.2,
+     "name": "TWILIO INC - A"
+    },
+    {
+     "code": "WDAY",
+     "weight": 3.0,
+     "name": "WORKDAY INC-CLASS A"
+    },
+    {
+     "code": "HUBS",
+     "weight": 2.83,
+     "name": "HUBSPOT INC"
+    },
+    {
+     "code": "NOW",
+     "weight": 2.82,
+     "name": "SERVICENOW INC"
+    },
+    {
+     "code": "CRM",
+     "weight": 2.56,
+     "name": "SALESFORCE INC"
+    },
+    {
+     "code": "FSLY",
+     "weight": 2.09,
+     "name": "FASTLY INC - CLASS A"
+    },
+    {
+     "code": "WK",
+     "weight": 1.98,
+     "name": "WORKIVA INC"
+    },
+    {
+     "code": "AMZN",
+     "weight": 1.94,
+     "name": "AMAZON.COM INC"
+    },
+    {
+     "code": "GOOGL",
+     "weight": 1.74,
+     "name": "ALPHABET INC-CL A"
+    },
+    {
+     "code": "SPSC",
+     "weight": 1.7,
+     "name": "SPS COMMERCE INC"
+    },
+    {
+     "code": "MSFT",
+     "weight": 1.59,
+     "name": "MICROSOFT CORP"
+    },
+    {
+     "code": "FRSH",
+     "weight": 1.54,
+     "name": "FRESHWORKS INC-CL A"
+    },
+    {
+     "code": "FIVN",
+     "weight": 1.29,
+     "name": "FIVE9 INC"
+    },
+    {
+     "code": "WIX",
+     "weight": 1.19,
+     "name": "WIX.COM LTD"
+    }
+   ]
+  },
+  "SKYY": {
+   "ticker": "SKYY",
+   "issuer": "First Trust",
+   "status": "OK",
+   "as_of": "",
+   "count": 67,
+   "holdings": [
+    {
+     "code": "HOME",
+     "weight": 0.0,
+     "name": ""
+    },
+    {
+     "code": "P",
+     "weight": 0.0,
+     "name": "Everpure, Inc. (Class A)"
+    },
+    {
+     "code": "ANET",
+     "weight": 0.0,
+     "name": "Arista Networks, Inc."
+    },
+    {
+     "code": "IBM",
+     "weight": 0.0,
+     "name": "International Business Machines Corporation"
+    },
+    {
+     "code": "NTNX",
+     "weight": 0.0,
+     "name": "Nutanix, Inc. (Class A)"
+    },
+    {
+     "code": "ORCL",
+     "weight": 0.0,
+     "name": "Oracle Corporation"
+    },
+    {
+     "code": "DOCN",
+     "weight": 0.0,
+     "name": "DigitalOcean Holdings, Inc."
+    },
+    {
+     "code": "AMZN",
+     "weight": 0.0,
+     "name": "Amazon.com, Inc."
+    },
+    {
+     "code": "GOOGL",
+     "weight": 0.0,
+     "name": "Alphabet Inc. (Class A)"
+    },
+    {
+     "code": "MSFT",
+     "weight": 0.0,
+     "name": "Microsoft Corporation"
+    },
+    {
+     "code": "CRWV",
+     "weight": 0.0,
+     "name": "CoreWeave, Inc. (Class A)"
+    },
+    {
+     "code": "CSCO",
+     "weight": 0.0,
+     "name": "Cisco Systems, Inc."
+    },
+    {
+     "code": "LUMN",
+     "weight": 0.0,
+     "name": "Lumen Technologies, Inc."
+    },
+    {
+     "code": "AKAM",
+     "weight": 0.0,
+     "name": "Akamai Technologies, Inc."
+    },
+    {
+     "code": "NET",
+     "weight": 0.0,
+     "name": "Cloudflare, Inc. (Class A)"
+    },
+    {
+     "code": "MDB",
+     "weight": 0.0,
+     "name": "MongoDB, Inc."
+    },
+    {
+     "code": "NTSK",
+     "weight": 0.0,
+     "name": "Netskope, Inc. (Class A)"
+    },
+    {
+     "code": "S",
+     "weight": 0.0,
+     "name": "SentinelOne, Inc. (Class A)"
+    },
+    {
+     "code": "SHOP",
+     "weight": 0.0,
+     "name": "Shopify Inc. (Class A)"
+    },
+    {
+     "code": "APP",
+     "weight": 0.0,
+     "name": "Applovin Corp. (Class A)"
+    },
+    {
+     "code": "RBRK",
+     "weight": 0.0,
+     "name": "Rubrik, Inc. (Class A)"
+    },
+    {
+     "code": "NTAP",
+     "weight": 0.0,
+     "name": "NetApp, Inc."
+    },
+    {
+     "code": "GTLB",
+     "weight": 0.0,
+     "name": "GitLab Inc. (Class A)"
+    },
+    {
+     "code": "HPE",
+     "weight": 0.0,
+     "name": "Hewlett Packard Enterprise Company"
+    },
+    {
+     "code": "DELL",
+     "weight": 0.0,
+     "name": "Dell Technologies Inc. (Class C)"
+    },
+    {
+     "code": "RNG",
+     "weight": 0.0,
+     "name": "RingCentral, Inc. (Class A)"
+    },
+    {
+     "code": "FSLY",
+     "weight": 0.0,
+     "name": "Fastly, Inc. (Class A)"
+    },
+    {
+     "code": "TTAN",
+     "weight": 0.0,
+     "name": "ServiceTitan, Inc. (Class A)"
+    },
+    {
+     "code": "TWLO",
+     "weight": 0.0,
+     "name": "Twilio Inc. (Class A)"
+    },
+    {
+     "code": "ADBE",
+     "weight": 0.0,
+     "name": "Adobe Incorporated"
+    },
+    {
+     "code": "WK",
+     "weight": 0.0,
+     "name": "Workiva Inc."
+    },
+    {
+     "code": "TEAM",
+     "weight": 0.0,
+     "name": "Atlassian Corporation (Class A)"
+    },
+    {
+     "code": "NOW",
+     "weight": 0.0,
+     "name": "ServiceNow, Inc."
+    },
+    {
+     "code": "CRM",
+     "weight": 0.0,
+     "name": "Salesforce, Inc."
+    },
+    {
+     "code": "HUBS",
+     "weight": 0.0,
+     "name": "HubSpot, Inc."
+    },
+    {
+     "code": "APPN",
+     "weight": 0.0,
+     "name": "Appian Corporation"
+    },
+    {
+     "code": "FIVN",
+     "weight": 0.0,
+     "name": "Five9, Inc."
+    },
+    {
+     "code": "SAP",
+     "weight": 0.0,
+     "name": "SAP SE (ADR)"
+    },
+    {
+     "code": "WIX",
+     "weight": 0.0,
+     "name": "Wix.com Ltd."
+    },
+    {
+     "code": "PANW",
+     "weight": 0.0,
+     "name": "Palo Alto Networks, Inc."
+    },
+    {
+     "code": "DDOG",
+     "weight": 0.0,
+     "name": "Datadog, Inc. (Class A)"
+    },
+    {
+     "code": "QLYS",
+     "weight": 0.0,
+     "name": "Qualys, Inc."
+    },
+    {
+     "code": "CRWD",
+     "weight": 0.0,
+     "name": "CrowdStrike Holdings, Inc. (Class A)"
+    },
+    {
+     "code": "ZS",
+     "weight": 0.0,
+     "name": "Zscaler, Inc."
+    },
+    {
+     "code": "TTD",
+     "weight": 0.0,
+     "name": "The Trade Desk, Inc. (Class A)"
+    },
+    {
+     "code": "BOX",
+     "weight": 0.0,
+     "name": "Box, Inc. (Class A)"
+    },
+    {
+     "code": "DOCU",
+     "weight": 0.0,
+     "name": "DocuSign, Inc."
+    },
+    {
+     "code": "INTU",
+     "weight": 0.0,
+     "name": "Intuit Inc."
+    },
+    {
+     "code": "PAYC",
+     "weight": 0.0,
+     "name": "Paycom Software, Inc."
+    },
+    {
+     "code": "VEEV",
+     "weight": 0.0,
+     "name": "Veeva Systems Inc. (Class A)"
+    },
+    {
+     "code": "SNOW",
+     "weight": 0.0,
+     "name": "Snowflake Inc. (Class A)"
+    },
+    {
+     "code": "APPF",
+     "weight": 0.0,
+     "name": "AppFolio, Inc. (Class A)"
+    },
+    {
+     "code": "DBX",
+     "weight": 0.0,
+     "name": "Dropbox, Inc. (Class A)"
+    },
+    {
+     "code": "PCTY",
+     "weight": 0.0,
+     "name": "Paylocity Holding Corporation"
+    },
+    {
+     "code": "ZM",
+     "weight": 0.0,
+     "name": "Zoom Communications, Inc. (Class A)"
+    },
+    {
+     "code": "BL",
+     "weight": 0.0,
+     "name": "BlackLine, Inc."
+    },
+    {
+     "code": "TOST",
+     "weight": 0.0,
+     "name": "Toast, Inc. (Class A)"
+    },
+    {
+     "code": "ESTC",
+     "weight": 0.0,
+     "name": "Elastic N.V."
+    },
+    {
+     "code": "WDAY",
+     "weight": 0.0,
+     "name": "Workday, Inc. (Class A)"
+    },
+    {
+     "code": "BLKB",
+     "weight": 0.0,
+     "name": "Blackbaud, Inc."
+    },
+    {
+     "code": "OTEX",
+     "weight": 0.0,
+     "name": "Open Text Corporation"
+    },
+    {
+     "code": "QTWO",
+     "weight": 0.0,
+     "name": "Q2 Holdings, Inc."
+    },
+    {
+     "code": "FIG",
+     "weight": 0.0,
+     "name": "Figma, Inc. (Class A)"
+    },
+    {
+     "code": "ASAN",
+     "weight": 0.0,
+     "name": "Asana, Inc. (Class A)"
+    },
+    {
+     "code": "KVYO",
+     "weight": 0.0,
+     "name": "Klaviyo, Inc. (Class A)"
+    },
+    {
+     "code": "SPT",
+     "weight": 0.0,
+     "name": "Sprout Social, Inc. (Class A)"
+    },
+    {
+     "code": "RXT",
+     "weight": 0.0,
+     "name": "Rackspace Technology, Inc."
+    }
+   ]
+  },
+  "ARKX": {
+   "ticker": "ARKX",
+   "issuer": "ARK Invest",
+   "status": "OK",
+   "as_of": "01/02/2026",
+   "count": 30,
+   "holdings": [
+    {
+     "code": "RKLB",
+     "weight": 8.9,
+     "name": "ROCKET LAB"
+    },
+    {
+     "code": "LHX",
+     "weight": 8.34,
+     "name": "L3HARRIS TECHNOLOGIES INC"
+    },
+    {
+     "code": "KTOS",
+     "weight": 7.75,
+     "name": "KRATOS DEFENSE & SECURITY"
+    },
+    {
+     "code": "TER",
+     "weight": 7.22,
+     "name": "TERADYNE INC"
+    },
+    {
+     "code": "AVAV",
+     "weight": 6.58,
+     "name": "AEROVIRONMENT INC"
+    },
+    {
+     "code": "DE",
+     "weight": 5.28,
+     "name": "DEERE & CO"
+    },
+    {
+     "code": "ACHR",
+     "weight": 5.08,
+     "name": "ARCHER AVIATION INC-A"
+    },
+    {
+     "code": "PLTR",
+     "weight": 4.34,
+     "name": "PALANTIR TECHNOLOGIES INC-A"
+    },
+    {
+     "code": "AMD",
+     "weight": 4.16,
+     "name": "ADVANCED MICRO DEVICES"
+    },
+    {
+     "code": "TRMB",
+     "weight": 4.13,
+     "name": "TRIMBLE INC"
+    },
+    {
+     "code": "IRDM",
+     "weight": 3.62,
+     "name": "IRIDIUM COMMUNICATIONS INC"
+    },
+    {
+     "code": "AMZN",
+     "weight": 3.38,
+     "name": "AMAZON.COM INC"
+    },
+    {
+     "code": "GOOG",
+     "weight": 2.78,
+     "name": "ALPHABET INC-CL C"
+    },
+    {
+     "code": "NVDA",
+     "weight": 2.53,
+     "name": "NVIDIA CORP"
+    },
+    {
+     "code": "JOBY",
+     "weight": 2.44,
+     "name": "JOBY AVIATION INC"
+    },
+    {
+     "code": "HO",
+     "weight": 2.14,
+     "name": "THALES SA"
+    },
+    {
+     "code": "SRTA",
+     "weight": 1.78,
+     "name": "STRATA CRITICAL MEDICAL INC"
+    },
+    {
+     "code": "LUNR",
+     "weight": 1.76,
+     "name": "INTUITIVE MACHINES INC"
+    },
+    {
+     "code": "BWXT",
+     "weight": 1.65,
+     "name": "BWX TECHNOLOGIES INC"
+    },
+    {
+     "code": "GRMN",
+     "weight": 1.49,
+     "name": "GARMIN LTD"
+    },
+    {
+     "code": "ESLT",
+     "weight": 1.48,
+     "name": "ELBIT SYSTEMS LTD"
+    },
+    {
+     "code": "TDY",
+     "weight": 1.19,
+     "name": "TELEDYNE TECHNOLOGIES INC"
+    },
+    {
+     "code": "SNPS",
+     "weight": 1.18,
+     "name": "SYNOPSYS INC"
+    },
+    {
+     "code": "HEI",
+     "weight": 1.16,
+     "name": "HEICO CORP"
+    },
+    {
+     "code": "DASH",
+     "weight": 1.14,
+     "name": "DOORDASH INC - A"
+    },
+    {
+     "code": "TSM",
+     "weight": 1.04,
+     "name": "TAIWAN SEMICONDUCTOR-SP ADR"
+    },
+    {
+     "code": "HON",
+     "weight": 1.03,
+     "name": "HONEYWELL INTERNATIONAL INC"
+    },
+    {
+     "code": "AIR",
+     "weight": 1.02,
+     "name": "AIRBUS SE"
+    },
+    {
+     "code": "PRNT",
+     "weight": 0.59,
+     "name": "THE 3D PRINTING ETF"
+    },
+    {
+     "code": "LMT",
+     "weight": 0.57,
+     "name": "LOCKHEED MARTIN CORP"
+    }
+   ]
+  },
+  "ROKT": {
+   "ticker": "ROKT",
+   "issuer": "SPDR",
+   "status": "OK",
+   "as_of": "22-Dec-2026",
+   "count": 41,
+   "holdings": [
+    {
+     "code": "RKLB",
+     "weight": 4.215,
+     "name": "ROCKET LAB CORP"
+    },
+    {
+     "code": "SATL",
+     "weight": 3.336,
+     "name": "SATELLOGIC INC A"
+    },
+    {
+     "code": "YSS",
+     "weight": 2.967,
+     "name": "YORK SPACE SYSTEMS INC"
+    },
+    {
+     "code": "PL",
+     "weight": 2.942,
+     "name": "PLANET LABS PBC"
+    },
+    {
+     "code": "SPCX",
+     "weight": 2.911,
+     "name": "SPACE EXPLORATION TECH CORP"
+    },
+    {
+     "code": "VOYG",
+     "weight": 2.874,
+     "name": "VOYAGER TECHNOLOGIES INC A"
+    },
+    {
+     "code": "FET",
+     "weight": 2.862,
+     "name": "FORUM ENERGY TECHNOLOGIES IN"
+    },
+    {
+     "code": "LHX",
+     "weight": 2.778,
+     "name": "L3HARRIS TECHNOLOGIES INC"
+    },
+    {
+     "code": "DCO",
+     "weight": 2.768,
+     "name": "DUCOMMUN INC"
+    },
+    {
+     "code": "MDA",
+     "weight": 2.724,
+     "name": "MDA SPACE LTD"
+    },
+    {
+     "code": "TDY",
+     "weight": 2.714,
+     "name": "TELEDYNE TECHNOLOGIES INC"
+    },
+    {
+     "code": "HXL",
+     "weight": 2.713,
+     "name": "HEXCEL CORP"
+    },
+    {
+     "code": "NOC",
+     "weight": 2.696,
+     "name": "NORTHROP GRUMMAN CORP"
+    },
+    {
+     "code": "RTX",
+     "weight": 2.678,
+     "name": "RTX CORP"
+    },
+    {
+     "code": "ESE",
+     "weight": 2.67,
+     "name": "ESCO TECHNOLOGIES INC"
+    },
+    {
+     "code": "LUNR",
+     "weight": 2.651,
+     "name": "INTUITIVE MACHINES INC"
+    },
+    {
+     "code": "HONA",
+     "weight": 2.645,
+     "name": "HONEYWELL AEROSPACE INC"
+    },
+    {
+     "code": "BA",
+     "weight": 2.64,
+     "name": "BOEING CO/THE"
+    },
+    {
+     "code": "LMT",
+     "weight": 2.637,
+     "name": "LOCKHEED MARTIN CORP"
+    },
+    {
+     "code": "MOG.A",
+     "weight": 2.637,
+     "name": "MOOG INC CLASS A"
+    },
+    {
+     "code": "FLY",
+     "weight": 2.593,
+     "name": "FIREFLY AEROSPACE INC"
+    },
+    {
+     "code": "HEI",
+     "weight": 2.569,
+     "name": "HEICO CORP"
+    },
+    {
+     "code": "OII",
+     "weight": 2.536,
+     "name": "OCEANEERING INTL INC"
+    },
+    {
+     "code": "SPCE",
+     "weight": 2.491,
+     "name": "VIRGIN GALACTIC HOLDINGS INC"
+    },
+    {
+     "code": "RDW",
+     "weight": 2.469,
+     "name": "REDWIRE CORP"
+    },
+    {
+     "code": "ESLT",
+     "weight": 2.115,
+     "name": "ELBIT SYSTEMS LTD"
+    },
+    {
+     "code": "TTMI",
+     "weight": 2.06,
+     "name": "TTM TECHNOLOGIES"
+    },
+    {
+     "code": "HII",
+     "weight": 1.948,
+     "name": "HUNTINGTON INGALLS INDUSTRIE"
+    },
+    {
+     "code": "ADI",
+     "weight": 1.946,
+     "name": "ANALOG DEVICES INC"
+    },
+    {
+     "code": "BWXT",
+     "weight": 1.92,
+     "name": "BWX TECHNOLOGIES INC"
+    },
+    {
+     "code": "KBR",
+     "weight": 1.897,
+     "name": "KBR INC"
+    },
+    {
+     "code": "APH",
+     "weight": 1.891,
+     "name": "AMPHENOL CORP CL A"
+    },
+    {
+     "code": "TDG",
+     "weight": 1.885,
+     "name": "TRANSDIGM GROUP INC"
+    },
+    {
+     "code": "GD",
+     "weight": 1.876,
+     "name": "GENERAL DYNAMICS CORP"
+    },
+    {
+     "code": "LDOS",
+     "weight": 1.848,
+     "name": "LEIDOS HOLDINGS INC"
+    },
+    {
+     "code": "FTI",
+     "weight": 1.841,
+     "name": "TECHNIPFMC PLC"
+    },
+    {
+     "code": "GILT",
+     "weight": 1.809,
+     "name": "GILAT SATELLITE NETWORKS LTD"
+    },
+    {
+     "code": "SPIR",
+     "weight": 1.808,
+     "name": "SPIRE GLOBAL INC"
+    },
+    {
+     "code": "PSN",
+     "weight": 1.789,
+     "name": "PARSONS CORP"
+    },
+    {
+     "code": "SXI",
+     "weight": 1.788,
+     "name": "STANDEX INTERNATIONAL CORP"
+    },
+    {
+     "code": "VSAT",
+     "weight": 1.725,
+     "name": "VIASAT INC"
+    }
+   ]
+  },
+  "URA": {
+   "ticker": "URA",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 12,
+   "holdings": [
+    {
+     "code": "NNE",
+     "weight": 0.46,
+     "name": "NANO NUCLEAR ENERGY INC"
+    },
+    {
+     "code": "UROY",
+     "weight": 0.42,
+     "name": "URANIUM ROYALTY CORP"
+    },
+    {
+     "code": "IMSR",
+     "weight": 0.26,
+     "name": "TERRESTRIAL ENERGY INC"
+    },
+    {
+     "code": "URG",
+     "weight": 0.2,
+     "name": "UR-ENERGY INC"
+    },
+    {
+     "code": "LTBR",
+     "weight": 0.17,
+     "name": "LIGHTBRIDGE CORP"
+    },
+    {
+     "code": "OKLO",
+     "weight": 4.16,
+     "name": "OKLO INC"
+    },
+    {
+     "code": "UEC",
+     "weight": 3.75,
+     "name": "URANIUM ENERGY CORP"
+    },
+    {
+     "code": "XE",
+     "weight": 2.41,
+     "name": "X-ENERGY INC"
+    },
+    {
+     "code": "LEU",
+     "weight": 2.01,
+     "name": "CENTRUS ENERGY CORP-CLASS A"
+    },
+    {
+     "code": "SMR",
+     "weight": 1.34,
+     "name": "NUSCALE POWER CORP"
+    },
+    {
+     "code": "NKLR",
+     "weight": 0.06,
+     "name": "TERRA INNOVATUM GLOBAL NV"
+    },
+    {
+     "code": "NUCL",
+     "weight": 0.05,
+     "name": "EAGLE NUCLEAR ENERGY CORP"
+    }
+   ]
+  },
+  "GRID": {
+   "ticker": "GRID",
+   "issuer": "First Trust",
+   "status": "OK",
+   "as_of": "",
+   "count": 41,
+   "holdings": [
+    {
+     "code": "HOME",
+     "weight": 0.0,
+     "name": ""
+    },
+    {
+     "code": "PWR",
+     "weight": 0.0,
+     "name": "Quanta Services, Inc."
+    },
+    {
+     "code": "JCI",
+     "weight": 0.0,
+     "name": "Johnson Controls International Plc"
+    },
+    {
+     "code": "ETN",
+     "weight": 0.0,
+     "name": "Eaton Corporation Plc"
+    },
+    {
+     "code": "HUBB",
+     "weight": 0.0,
+     "name": "Hubbell Incorporated"
+    },
+    {
+     "code": "NVT",
+     "weight": 0.0,
+     "name": "nVent Electric plc"
+    },
+    {
+     "code": "CSCO",
+     "weight": 0.0,
+     "name": "Cisco Systems, Inc."
+    },
+    {
+     "code": "TSLA",
+     "weight": 0.0,
+     "name": "Tesla, Inc."
+    },
+    {
+     "code": "NVDA",
+     "weight": 0.0,
+     "name": "NVIDIA Corporation"
+    },
+    {
+     "code": "IBM",
+     "weight": 0.0,
+     "name": "International Business Machines Corporation"
+    },
+    {
+     "code": "ORCL",
+     "weight": 0.0,
+     "name": "Oracle Corporation"
+    },
+    {
+     "code": "TXN",
+     "weight": 0.0,
+     "name": "Texas Instruments Incorporated"
+    },
+    {
+     "code": "GEV",
+     "weight": 0.0,
+     "name": "GE Vernova Inc."
+    },
+    {
+     "code": "ADI",
+     "weight": 0.0,
+     "name": "Analog Devices, Inc."
+    },
+    {
+     "code": "FPS",
+     "weight": 0.0,
+     "name": "Forgent Power Solutions, Inc. (Class A)"
+    },
+    {
+     "code": "MYRG",
+     "weight": 0.0,
+     "name": "MYR Group Inc."
+    },
+    {
+     "code": "ITRI",
+     "weight": 0.0,
+     "name": "Itron, Inc."
+    },
+    {
+     "code": "EMR",
+     "weight": 0.0,
+     "name": "Emerson Electric Co."
+    },
+    {
+     "code": "HON",
+     "weight": 0.0,
+     "name": "Honeywell International Inc."
+    },
+    {
+     "code": "ENPH",
+     "weight": 0.0,
+     "name": "Enphase Energy, Inc."
+    },
+    {
+     "code": "NXPI",
+     "weight": 0.0,
+     "name": "NXP Semiconductors N.V."
+    },
+    {
+     "code": "AMSC",
+     "weight": 0.0,
+     "name": "American Superconductor Corporation"
+    },
+    {
+     "code": "WLDN",
+     "weight": 0.0,
+     "name": "Willdan Group, Inc."
+    },
+    {
+     "code": "SEDG",
+     "weight": 0.0,
+     "name": "SolarEdge Technologies, Inc."
+    },
+    {
+     "code": "FLNC",
+     "weight": 0.0,
+     "name": "Fluence Energy, Inc. (Class A)"
+    },
+    {
+     "code": "WCC",
+     "weight": 0.0,
+     "name": "WESCO International, Inc."
+    },
+    {
+     "code": "NRGV",
+     "weight": 0.0,
+     "name": "Energy Vault Holdings, Inc."
+    },
+    {
+     "code": "GNRC",
+     "weight": 0.0,
+     "name": "Generac Holdings Inc."
+    },
+    {
+     "code": "PLPC",
+     "weight": 0.0,
+     "name": "Preformed Line Products Company"
+    },
+    {
+     "code": "TRMB",
+     "weight": 0.0,
+     "name": "Trimble Inc."
+    },
+    {
+     "code": "MTZ",
+     "weight": 0.0,
+     "name": "MasTec, Inc."
+    },
+    {
+     "code": "AEIS",
+     "weight": 0.0,
+     "name": "Advanced Energy Industries, Inc."
+    },
+    {
+     "code": "LFUS",
+     "weight": 0.0,
+     "name": "Littelfuse, Inc."
+    },
+    {
+     "code": "STM",
+     "weight": 0.0,
+     "name": "STMicroelectronics N.V."
+    },
+    {
+     "code": "VMI",
+     "weight": 0.0,
+     "name": "Valmont Industries, Inc."
+    },
+    {
+     "code": "AZZ",
+     "weight": 0.0,
+     "name": "AZZ Inc."
+    },
+    {
+     "code": "ENS",
+     "weight": 0.0,
+     "name": "EnerSys"
+    },
+    {
+     "code": "ESE",
+     "weight": 0.0,
+     "name": "ESCO Technologies Inc."
+    },
+    {
+     "code": "PRIM",
+     "weight": 0.0,
+     "name": "Primoris Services Corporation"
+    },
+    {
+     "code": "BDC",
+     "weight": 0.0,
+     "name": "Belden Inc."
+    },
+    {
+     "code": "DGII",
+     "weight": 0.0,
+     "name": "Digi International Inc."
+    }
+   ]
+  },
+  "LIT": {
+   "ticker": "LIT",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 6,
+   "holdings": [
+    {
+     "code": "RIO",
+     "weight": 20.18,
+     "name": "RIO TINTO PLC-SPON ADR"
+    },
+    {
+     "code": "ALB",
+     "weight": 5.22,
+     "name": "ALBEMARLE CORP"
+    },
+    {
+     "code": "TSLA",
+     "weight": 5.17,
+     "name": "TESLA INC"
+    },
+    {
+     "code": "SQM",
+     "weight": 3.78,
+     "name": "QUIMICA Y MINERA CHIL-SP ADR"
+    },
+    {
+     "code": "ENS",
+     "weight": 2.52,
+     "name": "ENERSYS"
+    },
+    {
+     "code": "SGML",
+     "weight": 0.13,
+     "name": "SIGMA LITHIUM CORP"
+    }
+   ]
+  },
+  "COPX": {
+   "ticker": "COPX",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 4,
+   "holdings": [
+    {
+     "code": "IE",
+     "weight": 0.45,
+     "name": "IVANHOE ELECTRIC INC / US"
+    },
+    {
+     "code": "FCX",
+     "weight": 4.68,
+     "name": "FREEPORT-MCMORAN INC"
+    },
+    {
+     "code": "SCCO",
+     "weight": 4.57,
+     "name": "SOUTHERN COPPER CORP"
+    },
+    {
+     "code": "TGB",
+     "weight": 1.5,
+     "name": "TREKOR METALS LTD"
+    }
+   ]
+  },
+  "SHLD": {
+   "ticker": "SHLD",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 25,
+   "holdings": [
+    {
+     "code": "PL",
+     "weight": 0.6,
+     "name": "PLANET LABS PBC"
+    },
+    {
+     "code": "OSIS",
+     "weight": 0.45,
+     "name": "OSI SYSTEMS INC"
+    },
+    {
+     "code": "VOYG",
+     "weight": 0.2,
+     "name": "VOYAGER TECHNOLOGIES INC-A"
+    },
+    {
+     "code": "NPK",
+     "weight": 0.13,
+     "name": "NATIONAL PRESTO INDS INC"
+    },
+    {
+     "code": "BBAI",
+     "weight": 0.12,
+     "name": "BIGBEAR.AI HOLDINGS INC"
+    },
+    {
+     "code": "BKSY",
+     "weight": 0.1,
+     "name": "BLACKSKY TECHNOLOGY INC"
+    },
+    {
+     "code": "YSS",
+     "weight": 0.07,
+     "name": "YORK SPACE SYSTEMS INC"
+    },
+    {
+     "code": "AADX",
+     "weight": 0.06,
+     "name": "APPLIED AEROSPACE & DEFENSE"
+    },
+    {
+     "code": "PLTR",
+     "weight": 9.0,
+     "name": "PALANTIR TECHNOLOGIES INC-A"
+    },
+    {
+     "code": "GD",
+     "weight": 7.52,
+     "name": "GENERAL DYNAMICS CORP"
+    },
+    {
+     "code": "LMT",
+     "weight": 7.49,
+     "name": "LOCKHEED MARTIN CORP"
+    },
+    {
+     "code": "RTX",
+     "weight": 7.42,
+     "name": "RTX CORPORATION"
+    },
+    {
+     "code": "NOC",
+     "weight": 7.35,
+     "name": "NORTHROP GRUMMAN CORP"
+    },
+    {
+     "code": "LHX",
+     "weight": 4.18,
+     "name": "L3HARRIS TECHNOLOGIES INC"
+    },
+    {
+     "code": "LDOS",
+     "weight": 2.75,
+     "name": "LEIDOS HOLDINGS INC"
+    },
+    {
+     "code": "BWXT",
+     "weight": 2.11,
+     "name": "BWX TECHNOLOGIES INC"
+    },
+    {
+     "code": "BAH",
+     "weight": 2.03,
+     "name": "BOOZ ALLEN HAMILTON HOLDINGS"
+    },
+    {
+     "code": "HII",
+     "weight": 2.01,
+     "name": "HUNTINGTON INGALLS INDUSTRIE"
+    },
+    {
+     "code": "MOG.A",
+     "weight": 1.55,
+     "name": "MOOG INC-CLASS A"
+    },
+    {
+     "code": "KTOS",
+     "weight": 1.03,
+     "name": "KRATOS DEFENSE & SECURITY"
+    },
+    {
+     "code": "PSN",
+     "weight": 0.94,
+     "name": "PARSONS CORP"
+    },
+    {
+     "code": "MRCY",
+     "weight": 0.86,
+     "name": "MERCURY SYSTEMS INC"
+    },
+    {
+     "code": "AVAV",
+     "weight": 0.85,
+     "name": "AEROVIRONMENT INC"
+    },
+    {
+     "code": "AMTM",
+     "weight": 0.8,
+     "name": "AMENTUM HOLDINGS INC"
+    },
+    {
+     "code": "KRMN",
+     "weight": 0.74,
+     "name": "KARMAN HOLDINGS INC"
+    }
+   ]
+  },
+  "DRIV": {
+   "ticker": "DRIV",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 39,
+   "holdings": [
+    {
+     "code": "AMBA",
+     "weight": 0.67,
+     "name": "AMBARELLA INC"
+    },
+    {
+     "code": "LCID",
+     "weight": 0.66,
+     "name": "LUCID GROUP INC"
+    },
+    {
+     "code": "INDI",
+     "weight": 0.56,
+     "name": "INDIE SEMICONDUCTOR INC-A"
+    },
+    {
+     "code": "QS",
+     "weight": 0.56,
+     "name": "QUANTUMSCAPE CORP"
+    },
+    {
+     "code": "MSFT",
+     "weight": 4.39,
+     "name": "MICROSOFT CORP"
+    },
+    {
+     "code": "TSLA",
+     "weight": 3.78,
+     "name": "TESLA INC"
+    },
+    {
+     "code": "QCOM",
+     "weight": 2.95,
+     "name": "QUALCOMM INC"
+    },
+    {
+     "code": "GOOGL",
+     "weight": 2.94,
+     "name": "ALPHABET INC-CL A"
+    },
+    {
+     "code": "NVDA",
+     "weight": 2.51,
+     "name": "NVIDIA CORP"
+    },
+    {
+     "code": "GM",
+     "weight": 2.36,
+     "name": "GENERAL MOTORS CO"
+    },
+    {
+     "code": "INTC",
+     "weight": 2.13,
+     "name": "INTEL CORP"
+    },
+    {
+     "code": "WAB",
+     "weight": 1.99,
+     "name": "WABTEC CORP"
+    },
+    {
+     "code": "NXPI",
+     "weight": 1.98,
+     "name": "NXP SEMICONDUCTORS NV"
+    },
+    {
+     "code": "SWKS",
+     "weight": 1.95,
+     "name": "SKYWORKS SOLUTIONS INC"
+    },
+    {
+     "code": "ATI",
+     "weight": 1.85,
+     "name": "ATI INC"
+    },
+    {
+     "code": "ITT",
+     "weight": 1.81,
+     "name": "ITT INC"
+    },
+    {
+     "code": "BE",
+     "weight": 1.8,
+     "name": "BLOOM ENERGY CORP- A"
+    },
+    {
+     "code": "BB",
+     "weight": 1.75,
+     "name": "BLACKBERRY LTD"
+    },
+    {
+     "code": "F",
+     "weight": 1.68,
+     "name": "FORD MOTOR CO"
+    },
+    {
+     "code": "COHR",
+     "weight": 1.67,
+     "name": "COHERENT CORP"
+    },
+    {
+     "code": "ON",
+     "weight": 1.28,
+     "name": "ON SEMICONDUCTOR"
+    },
+    {
+     "code": "SITM",
+     "weight": 1.18,
+     "name": "SITIME CORP"
+    },
+    {
+     "code": "VC",
+     "weight": 1.1,
+     "name": "VISTEON CORP"
+    },
+    {
+     "code": "DCH",
+     "weight": 1.1,
+     "name": "DAUCH CORPORATION"
+    },
+    {
+     "code": "THRM",
+     "weight": 1.07,
+     "name": "GENTHERM INC"
+    },
+    {
+     "code": "XPEV",
+     "weight": 1.01,
+     "name": "XPENG INC - ADR"
+    },
+    {
+     "code": "SQM",
+     "weight": 1.0,
+     "name": "QUIMICA Y MINERA CHIL-SP ADR"
+    },
+    {
+     "code": "ALB",
+     "weight": 0.99,
+     "name": "ALBEMARLE CORP"
+    },
+    {
+     "code": "CBT",
+     "weight": 0.98,
+     "name": "CABOT CORP"
+    },
+    {
+     "code": "AMPX",
+     "weight": 0.97,
+     "name": "AMPRIUS TECHNOLOGIES INC"
+    },
+    {
+     "code": "ALGM",
+     "weight": 0.95,
+     "name": "ALLEGRO MICROSYSTEMS INC"
+    },
+    {
+     "code": "ENS",
+     "weight": 0.94,
+     "name": "ENERSYS"
+    },
+    {
+     "code": "BIDU",
+     "weight": 0.93,
+     "name": "BAIDU INC - SPON ADR"
+    },
+    {
+     "code": "NBIS",
+     "weight": 0.84,
+     "name": "NEBIUS GROUP NV"
+    },
+    {
+     "code": "HY",
+     "weight": 0.77,
+     "name": "HYSTER-YALE INC"
+    },
+    {
+     "code": "NIO",
+     "weight": 0.77,
+     "name": "NIO INC - ADR"
+    },
+    {
+     "code": "AEVA",
+     "weight": 0.7,
+     "name": "AEVA TECHNOLOGIES INC"
+    },
+    {
+     "code": "PLUG",
+     "weight": 0.7,
+     "name": "PLUG POWER INC"
+    },
+    {
+     "code": "MBLY",
+     "weight": 0.69,
+     "name": "MOBILEYE GLOBAL INC-A"
+    }
+   ]
+  },
+  "ARKG": {
+   "ticker": "ARKG",
+   "issuer": "ARK Invest",
+   "status": "OK",
+   "as_of": "12/23/2026",
+   "count": 34,
+   "holdings": [
+    {
+     "code": "TEM",
+     "weight": 9.08,
+     "name": "TEMPUS AI INC-CL A"
+    },
+    {
+     "code": "TWST",
+     "weight": 8.76,
+     "name": "TWIST BIOSCIENCE CORP"
+    },
+    {
+     "code": "TXG",
+     "weight": 8.37,
+     "name": "10X GENOMICS INC-CLASS A"
+    },
+    {
+     "code": "ABSI",
+     "weight": 5.39,
+     "name": "ABSCI CORP"
+    },
+    {
+     "code": "GH",
+     "weight": 5.2,
+     "name": "GUARDANT HEALTH INC"
+    },
+    {
+     "code": "CRSP",
+     "weight": 4.74,
+     "name": "CRISPR THERAPEUTICS AG"
+    },
+    {
+     "code": "ILMN",
+     "weight": 4.38,
+     "name": "ILLUMINA INC"
+    },
+    {
+     "code": "NTRA",
+     "weight": 4.37,
+     "name": "NATERA INC"
+    },
+    {
+     "code": "LLY",
+     "weight": 4.04,
+     "name": "ELI LILLY & CO"
+    },
+    {
+     "code": "BEAM",
+     "weight": 3.85,
+     "name": "BEAM THERAPEUTICS INC"
+    },
+    {
+     "code": "CMPS",
+     "weight": 3.22,
+     "name": "COMPASS PATHWAYS PLC"
+    },
+    {
+     "code": "VCYT",
+     "weight": 3.22,
+     "name": "VERACYTE INC"
+    },
+    {
+     "code": "CDNA",
+     "weight": 2.96,
+     "name": "CAREDX INC"
+    },
+    {
+     "code": "ADPT",
+     "weight": 2.66,
+     "name": "ADAPTIVE BIOTECHNOLOGIES"
+    },
+    {
+     "code": "SDGR",
+     "weight": 2.54,
+     "name": "SCHRODINGER INC"
+    },
+    {
+     "code": "RXRX",
+     "weight": 2.25,
+     "name": "RECURSION PHARMACEUTICALS-A"
+    },
+    {
+     "code": "NRIX",
+     "weight": 2.12,
+     "name": "NURIX THERAPEUTICS INC"
+    },
+    {
+     "code": "ALMR",
+     "weight": 2.06,
+     "name": "ALAMAR BIOSCIENCES INC"
+    },
+    {
+     "code": "PRME",
+     "weight": 2.0,
+     "name": "PRIME MEDICINE INC"
+    },
+    {
+     "code": "ANT",
+     "weight": 1.99,
+     "name": "ANTHROPIC PBC-CL A"
+    },
+    {
+     "code": "IAM",
+     "weight": 1.74,
+     "name": "IAMBIC THERAPEUTICS INC"
+    },
+    {
+     "code": "WGS",
+     "weight": 1.65,
+     "name": "GENEDX HOLDINGS CORP"
+    },
+    {
+     "code": "ARCT",
+     "weight": 1.53,
+     "name": "ARCTURUS THERAPEUTICS HOLDIN"
+    },
+    {
+     "code": "BFLY",
+     "weight": 1.49,
+     "name": "BUTTERFLY NETWORK INC"
+    },
+    {
+     "code": "NTLA",
+     "weight": 1.47,
+     "name": "INTELLIA THERAPEUTICS INC"
+    },
+    {
+     "code": "IONS",
+     "weight": 1.23,
+     "name": "IONIS PHARMACEUTICALS INC"
+    },
+    {
+     "code": "MASS",
+     "weight": 1.11,
+     "name": "908 DEVICES INC"
+    },
+    {
+     "code": "CERS",
+     "weight": 1.04,
+     "name": "CERUS CORP"
+    },
+    {
+     "code": "PACB",
+     "weight": 1.03,
+     "name": "PACIFIC BIOSCIENCES OF CALIF"
+    },
+    {
+     "code": "GENB",
+     "weight": 1.02,
+     "name": "GENERATE BIOMEDICINES INC"
+    },
+    {
+     "code": "FRNM",
+     "weight": 0.95,
+     "name": "FREENOME INC"
+    },
+    {
+     "code": "KYMR",
+     "weight": 0.95,
+     "name": "KYMERA THERAPEUTICS INC"
+    },
+    {
+     "code": "SCTX",
+     "weight": 0.93,
+     "name": "SCRIBE THERAPEUTICS INC"
+    },
+    {
+     "code": "QSI",
+     "weight": 0.41,
+     "name": "QUANTUM-SI INC"
+    }
+   ]
+  },
+  "GNOM": {
+   "ticker": "GNOM",
+   "issuer": "Global X",
+   "status": "OK",
+   "as_of": "2026-12-23",
+   "count": 46,
+   "holdings": [
+    {
+     "code": "A",
+     "weight": 0.52,
+     "name": "AGILENT TECHNOLOGIES INC"
+    },
+    {
+     "code": "MYGN",
+     "weight": 0.47,
+     "name": "MYRIAD GENETICS INC"
+    },
+    {
+     "code": "PACB",
+     "weight": 0.42,
+     "name": "PACIFIC BIOSCIENCES OF CALIF"
+    },
+    {
+     "code": "FLGT",
+     "weight": 0.41,
+     "name": "FULGENT GENETICS INC"
+    },
+    {
+     "code": "MLAB",
+     "weight": 0.4,
+     "name": "MESA LABORATORIES INC"
+    },
+    {
+     "code": "WVE",
+     "weight": 0.4,
+     "name": "WAVE LIFE SCIENCES INC"
+    },
+    {
+     "code": "DGX",
+     "weight": 0.39,
+     "name": "QUEST DIAGNOSTICS INC"
+    },
+    {
+     "code": "TRLN",
+     "weight": 0.38,
+     "name": "TREELINE BIOSCIENCES INC"
+    },
+    {
+     "code": "PRME",
+     "weight": 0.36,
+     "name": "PRIME MEDICINE INC"
+    },
+    {
+     "code": "RGNX",
+     "weight": 0.36,
+     "name": "REGENXBIO INC"
+    },
+    {
+     "code": "BRKR",
+     "weight": 0.33,
+     "name": "BRUKER CORP"
+    },
+    {
+     "code": "BNTC",
+     "weight": 0.3,
+     "name": "BENITEC BIOPHARMA INC"
+    },
+    {
+     "code": "RCKT",
+     "weight": 0.29,
+     "name": "ROCKET PHARMACEUTICALS INC"
+    },
+    {
+     "code": "SCTX",
+     "weight": 0.25,
+     "name": "SCRIBE THERAPEUTICS INC"
+    },
+    {
+     "code": "EDIT",
+     "weight": 0.2,
+     "name": "EDITAS MEDICINE INC"
+    },
+    {
+     "code": "PRAX",
+     "weight": 5.55,
+     "name": "PRAXIS PRECISION MEDICINES I"
+    },
+    {
+     "code": "MRNA",
+     "weight": 5.52,
+     "name": "MODERNA INC"
+    },
+    {
+     "code": "BMRN",
+     "weight": 5.34,
+     "name": "BIOMARIN PHARMACEUTICAL INC"
+    },
+    {
+     "code": "VRTX",
+     "weight": 4.62,
+     "name": "VERTEX PHARMACEUTICALS INC"
+    },
+    {
+     "code": "QGEN",
+     "weight": 4.53,
+     "name": "QIAGEN N.V."
+    },
+    {
+     "code": "GH",
+     "weight": 4.51,
+     "name": "GUARDANT HEALTH INC"
+    },
+    {
+     "code": "BNTX",
+     "weight": 4.44,
+     "name": "BIONTECH SE-ADR"
+    },
+    {
+     "code": "TXG",
+     "weight": 3.94,
+     "name": "10X GENOMICS INC-CLASS A"
+    },
+    {
+     "code": "ILMN",
+     "weight": 3.76,
+     "name": "ILLUMINA INC"
+    },
+    {
+     "code": "CDNA",
+     "weight": 3.5,
+     "name": "CAREDX INC"
+    },
+    {
+     "code": "NTRA",
+     "weight": 3.46,
+     "name": "NATERA INC"
+    },
+    {
+     "code": "ARWR",
+     "weight": 3.42,
+     "name": "ARROWHEAD PHARMACEUTICALS IN"
+    },
+    {
+     "code": "TWST",
+     "weight": 3.38,
+     "name": "TWIST BIOSCIENCE CORP"
+    },
+    {
+     "code": "CRSP",
+     "weight": 3.23,
+     "name": "CRISPR THERAPEUTICS AG"
+    },
+    {
+     "code": "LEGN",
+     "weight": 2.82,
+     "name": "LEGEND BIOTECH CORP-ADR"
+    },
+    {
+     "code": "VCYT",
+     "weight": 2.47,
+     "name": "VERACYTE INC"
+    },
+    {
+     "code": "LLY",
+     "weight": 2.41,
+     "name": "ELI LILLY & CO"
+    },
+    {
+     "code": "GILD",
+     "weight": 2.38,
+     "name": "GILEAD SCIENCES INC"
+    },
+    {
+     "code": "BEAM",
+     "weight": 2.24,
+     "name": "BEAM THERAPEUTICS INC"
+    },
+    {
+     "code": "BLLN",
+     "weight": 2.0,
+     "name": "BILLIONTOONE INC CL A"
+    },
+    {
+     "code": "CAI",
+     "weight": 1.95,
+     "name": "CARIS LIFE SCIENCES INC"
+    },
+    {
+     "code": "STOK",
+     "weight": 1.64,
+     "name": "STOKE THERAPEUTICS INC"
+    },
+    {
+     "code": "DHR",
+     "weight": 1.53,
+     "name": "DANAHER CORP"
+    },
+    {
+     "code": "RARE",
+     "weight": 1.53,
+     "name": "ULTRAGENYX PHARMACEUTICAL IN"
+    },
+    {
+     "code": "WGS",
+     "weight": 1.38,
+     "name": "GENEDX HOLDINGS CORP"
+    },
+    {
+     "code": "SRPT",
+     "weight": 1.25,
+     "name": "SAREPTA THERAPEUTICS INC"
+    },
+    {
+     "code": "BMY",
+     "weight": 1.15,
+     "name": "BRISTOL-MYERS SQUIBB CO"
+    },
+    {
+     "code": "NTLA",
+     "weight": 1.15,
+     "name": "INTELLIA THERAPEUTICS INC"
+    },
+    {
+     "code": "QURE",
+     "weight": 1.12,
+     "name": "UNIQURE NV"
+    },
+    {
+     "code": "VIR",
+     "weight": 1.09,
+     "name": "VIR BIOTECHNOLOGY INC"
+    },
+    {
+     "code": "MRVI",
+     "weight": 0.82,
+     "name": "MARAVAI LIFESCIENCES HLDGS-A"
+    }
+   ]
+  }
+ }
+}
