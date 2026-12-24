@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS dim_securities (
     sub_industry TEXT DEFAULT '',
     themes_json TEXT DEFAULT '[]',
     market_cap REAL DEFAULT 0,
+    exchange TEXT DEFAULT '',
     status TEXT DEFAULT 'ACTIVE',
     first_seen_date TEXT,
     last_seen_date TEXT,
@@ -54,6 +55,7 @@ CREATE INDEX IF NOT EXISTS idx_ohlcv_daily_date ON ohlcv_daily(trade_date);
 CREATE TABLE IF NOT EXISTS ohlcv_1h_cache (
     symbol TEXT PRIMARY KEY,
     updated_at TEXT NOT NULL,
+    tier TEXT DEFAULT '',
     bars_json TEXT NOT NULL
 );
 
@@ -104,7 +106,72 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     integrity_json TEXT DEFAULT '{}',
     errors_json TEXT DEFAULT '[]'
 );
+
+-- V2.0 Concept Taxonomy Master
+CREATE TABLE IF NOT EXISTS dim_concepts (
+    concept_id TEXT PRIMARY KEY,
+    market TEXT NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    pair_key TEXT DEFAULT '',
+    description TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    merged_into TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- V2.0 Stock-to-Concept Memberships (Point-in-Time safe via effective_from/effective_to)
+CREATE TABLE IF NOT EXISTS concept_memberships (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    market TEXT NOT NULL,
+    code TEXT NOT NULL,
+    concept_id TEXT NOT NULL,
+    relevance TEXT NOT NULL DEFAULT 'PRIMARY',
+    confidence REAL NOT NULL DEFAULT 0.85,
+    review_status TEXT NOT NULL DEFAULT 'CURATED',
+    source TEXT NOT NULL,
+    evidence_note TEXT DEFAULT '',
+    effective_from TEXT NOT NULL,
+    effective_to TEXT DEFAULT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(market, code, concept_id, effective_from)
+);
+CREATE INDEX IF NOT EXISTS idx_cm_lookup ON concept_memberships(market, concept_id, effective_from, effective_to);
+
+-- V2.0 Concept Change Audit Log (for Muse weekly maintenance & human review)
+CREATE TABLE IF NOT EXISTS concept_change_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    changed_at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_key TEXT NOT NULL,
+    diff_json TEXT NOT NULL
+);
+
+-- V2.0 Security Lifecycle Events (IPO / DELISTED / RENAME / TICKER_CHANGE)
+CREATE TABLE IF NOT EXISTS security_lifecycle (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    market TEXT NOT NULL,
+    code TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    old_value TEXT DEFAULT '',
+    new_value TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sl_lookup ON security_lifecycle(market, event_date);
 """
+
+
+def _ensure_migrations(conn: sqlite3.Connection) -> None:
+    """Idempotent schema migrations for existing V1 SQLite caches."""
+    sec_cols = {r["name"] for r in conn.execute("PRAGMA table_info(dim_securities)").fetchall()}
+    if "exchange" not in sec_cols:
+        conn.execute("ALTER TABLE dim_securities ADD COLUMN exchange TEXT DEFAULT ''")
+    h1_cols = {r["name"] for r in conn.execute("PRAGMA table_info(ohlcv_1h_cache)").fetchall()}
+    if "tier" not in h1_cols:
+        conn.execute("ALTER TABLE ohlcv_1h_cache ADD COLUMN tier TEXT DEFAULT ''")
 
 
 def get_conn(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -112,6 +179,7 @@ def get_conn(db_path: Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_SQL)
+    _ensure_migrations(conn)
     return conn
 
 
@@ -120,6 +188,11 @@ def get_latest_bar_date(conn: sqlite3.Connection, symbol: str) -> str | None:
         "SELECT MAX(trade_date) AS d FROM ohlcv_daily WHERE symbol = ?", (symbol,)
     ).fetchone()
     return row["d"] if row and row["d"] else None
+
+
+def get_all_latest_bar_dates(conn: sqlite3.Connection) -> dict[str, str]:
+    rows = conn.execute("SELECT symbol, MAX(trade_date) AS d FROM ohlcv_daily GROUP BY symbol").fetchall()
+    return {r["symbol"]: r["d"] for r in rows if r["d"]}
 
 
 def detect_adj_jump(
@@ -186,19 +259,133 @@ def upsert_daily_bars(
 
 
 def upsert_1h_bars(
-    conn: sqlite3.Connection, symbol: str, bars: list[dict[str, Any]]
-) -> None:
+    conn: sqlite3.Connection, symbol: str, bars: list[dict[str, Any]], tier: str = ""
+) -> str:
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(
         """
-        INSERT INTO ohlcv_1h_cache (symbol, updated_at, bars_json)
-        VALUES (?, ?, ?)
+        INSERT INTO ohlcv_1h_cache (symbol, updated_at, tier, bars_json)
+        VALUES (?, ?, ?, ?)
         ON CONFLICT(symbol) DO UPDATE SET
             updated_at=excluded.updated_at,
+            tier=CASE WHEN excluded.tier != '' THEN excluded.tier ELSE ohlcv_1h_cache.tier END,
             bars_json=excluded.bars_json
         """,
-        (symbol, now, json.dumps(bars, separators=(",", ":"))),
+        (symbol, now, tier, json.dumps(bars, separators=(",", ":"))),
     )
+    return now
+
+
+def load_1h_cache_meta(conn: sqlite3.Connection, symbols: list[str]) -> dict[str, dict[str, Any]]:
+    """Load cached 1H bars alongside updated_at & tier for rolling incremental reuse."""
+    out: dict[str, dict[str, Any]] = {}
+    if not symbols:
+        return out
+    wanted = set(symbols)
+    rows = conn.execute("SELECT symbol, updated_at, tier, bars_json FROM ohlcv_1h_cache").fetchall()
+    for r in rows:
+        if r["symbol"] in wanted:
+            try:
+                cached = json.loads(r["bars_json"])
+            except Exception:
+                continue
+            out[r["symbol"]] = {
+                "updated_at": r["updated_at"] or "",
+                "tier": r["tier"] or "",
+                "bars": [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in cached[-180:]],
+            }
+    return out
+
+
+def sync_security_lifecycle(
+    conn: sqlite3.Connection,
+    market: str,
+    stock_meta: list[dict[str, Any]],
+    event_date: str,
+    min_full_count: int = 800,
+) -> dict[str, int]:
+    """Track IPOs, renames, and delistings in dim_securities + security_lifecycle."""
+    existing_rows = conn.execute(
+        "SELECT code, name, status, first_seen_date FROM dim_securities WHERE market = ?",
+        (market,),
+    ).fetchall()
+    existing = {r["code"]: dict(r) for r in existing_rows}
+    has_baseline = len(existing) >= min_full_count
+    current_codes = {m["code"] for m in stock_meta}
+
+    counts = {"ipo": 0, "rename": 0, "delisted": 0}
+    events: list[tuple[str, str, str, str, str, str]] = []
+
+    for m in stock_meta:
+        code = m["code"]
+        old = existing.get(code)
+        if old is None:
+            if has_baseline:
+                events.append((market, code, "IPO", event_date, "", m["name"]))
+                counts["ipo"] += 1
+        else:
+            if old["name"] and m["name"] and old["name"] != m["name"]:
+                events.append((market, code, "RENAME", event_date, old["name"], m["name"]))
+                counts["rename"] += 1
+
+    # Only mark delisted if the incoming universe is full-sized (prevents partial outage false delistings)
+    if has_baseline and len(stock_meta) >= min_full_count:
+        delist_codes: list[str] = []
+        for code, old in existing.items():
+            if old.get("status") == "ACTIVE" and code not in current_codes:
+                events.append((market, code, "DELISTED", event_date, old["name"], ""))
+                delist_codes.append(code)
+                counts["delisted"] += 1
+        if delist_codes:
+            conn.executemany(
+                "UPDATE dim_securities SET status = 'DELISTED' WHERE market = ? AND code = ?",
+                [(market, c) for c in delist_codes],
+            )
+
+    if events:
+        conn.executemany(
+            """
+            INSERT INTO security_lifecycle (market, code, event_type, event_date, old_value, new_value)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            events,
+        )
+
+    conn.executemany(
+        """
+        INSERT INTO dim_securities
+            (market, code, yahoo_symbol, name, sector, sub_industry, themes_json, market_cap, exchange, status, first_seen_date, last_seen_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+        ON CONFLICT(market, code) DO UPDATE SET
+            yahoo_symbol=excluded.yahoo_symbol,
+            name=excluded.name,
+            sector=excluded.sector,
+            sub_industry=CASE WHEN excluded.sub_industry != '' THEN excluded.sub_industry ELSE dim_securities.sub_industry END,
+            themes_json=CASE WHEN excluded.themes_json != '[]' THEN excluded.themes_json ELSE dim_securities.themes_json END,
+            market_cap=CASE WHEN excluded.market_cap > 0 THEN excluded.market_cap ELSE dim_securities.market_cap END,
+            exchange=CASE WHEN excluded.exchange != '' THEN excluded.exchange ELSE dim_securities.exchange END,
+            status='ACTIVE',
+            first_seen_date=COALESCE(dim_securities.first_seen_date, excluded.first_seen_date),
+            last_seen_date=excluded.last_seen_date
+        """,
+        [
+            (
+                market,
+                m["code"],
+                m["yahoo_symbol"],
+                m["name"],
+                m["sector"],
+                m.get("sub_industry", ""),
+                json.dumps(m.get("themes", []), ensure_ascii=False),
+                float(m.get("market_cap") or 0.0),
+                m.get("exchange", ""),
+                m.get("listing_date") or event_date,
+                event_date,
+            )
+            for m in stock_meta
+        ],
+    )
+    return counts
 
 
 def save_snapshot(

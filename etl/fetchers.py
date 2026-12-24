@@ -189,6 +189,7 @@ def fetch_yahoo_batch(
     default_range: str = "2y",
     max_workers: int = 4,
     pace_sec: float = 0.055,
+    max_seconds: float | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
     """Persistent HTTP/1.1 Keep-Alive dual-host Yahoo Finance batch fetcher.
 
@@ -196,6 +197,7 @@ def fetch_yahoo_batch(
     - One persistent TCP+TLS socket per worker thread (zero repeated DNS lookups)
     - Global thread-safe pacing (~18 req/s) staying below Yahoo's burst 429 ceiling
     - Shared 429 cooldown so all workers pause gracefully instead of spiraling
+    - Optional max_seconds budget (stops fetching lower-priority tail cleanly)
     - Live progress reporting every 200 symbols
     """
     if not symbols:
@@ -208,18 +210,24 @@ def fetch_yahoo_batch(
     rmap = range_map or {}
     n_workers = max(1, min(max_workers, len(symbols), 4))
     total = len(symbols)
+    t_start = time.monotonic()
+    deadline = (t_start + max_seconds) if (max_seconds and max_seconds > 0) else None
 
     pace_lock = threading.Lock()
-    state = {"next_slot": 0.0, "cooldown_until": 0.0, "done": 0, "ok": 0, "err": 0, "t0": time.monotonic()}
+    state = {"next_slot": 0.0, "cooldown_until": 0.0, "done": 0, "ok": 0, "err": 0, "t0": t_start, "timed_out": False}
 
-    def _acquire_slot(min_gap: float) -> None:
+    def _acquire_slot(min_gap: float) -> bool:
         while True:
+            if deadline is not None and time.monotonic() >= deadline:
+                with pace_lock:
+                    state["timed_out"] = True
+                return False
             with pace_lock:
                 now = time.monotonic()
                 wait_until = max(state["next_slot"], state["cooldown_until"])
                 if now >= wait_until:
                     state["next_slot"] = now + min_gap
-                    return
+                    return True
                 sleep_for = wait_until - now
             time.sleep(min(sleep_for, 1.0))
 
@@ -258,13 +266,20 @@ def fetch_yahoo_batch(
         conn = _connect(host_idx)
         try:
             for sym in chunk:
+                if deadline is not None and time.monotonic() >= deadline:
+                    with pace_lock:
+                        state["timed_out"] = True
+                    break
                 rng = rmap.get(sym, default_range)
                 enc = urllib.parse.quote(sym, safe="")
                 path = f"/v8/finance/chart/{enc}?interval={interval}&range={rng}&includePrePost=false&events=div,split"
                 ok = False
                 last_msg = "unknown"
+                aborted = False
                 for attempt in range(4):
-                    _acquire_slot(gap)
+                    if not _acquire_slot(gap):
+                        aborted = True
+                        break
                     try:
                         conn.request(
                             "GET",
@@ -309,6 +324,8 @@ def fetch_yahoo_batch(
                             pass
                         time.sleep(0.4 * (attempt + 1))
                         conn = _connect(host_idx)
+                if aborted:
+                    break
                 if not ok:
                     loc_err[sym] = last_msg
                 if track_progress:
@@ -329,9 +346,13 @@ def fetch_yahoo_batch(
             results.update(lr)
             errors.update(le)
 
-    # Polite single-pass retry for transient non-404 errors (e.g. brief 429 / socket reset)
+    if state["timed_out"]:
+        dt = time.monotonic() - t_start
+        print(f"    ... Reached time budget ({dt:.1f}s); captured {len(results)}/{total} symbols cleanly.", flush=True)
+
+    # Polite single-pass retry for transient non-404 errors (skip if time budget exceeded)
     retry_syms = [s for s, msg in errors.items() if msg not in ("HTTP_404", "HTTP_400", "empty_series")]
-    if retry_syms:
+    if retry_syms and (deadline is None or time.monotonic() + 10.0 < deadline):
         print(f"    ... Retrying {len(retry_syms)} transient failures gently...", flush=True)
         time.sleep(3.0)
         r_res, r_err = _run_worker(0, retry_syms, max(pace_sec, 0.14), False)
@@ -344,12 +365,28 @@ def fetch_yahoo_batch(
     return results, errors
 
 
+def _parse_tw_listing_date(raw: Any) -> str:
+    s = str(raw or "").strip().replace("/", "").replace("-", "")
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    if len(s) == 7 and s.isdigit():
+        return f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
+    return ""
+
+
+def _is_tw_common_stock(code: str) -> bool:
+    """Strictly 4-digit TWSE/TPEx common stock (excludes ETF 00xxx, ETN, warrants, TDR 91xxx, preferred xxxxA)."""
+    return len(code) == 4 and code.isdigit() and not code.startswith("00") and not code.startswith("91")
+
+
 def fetch_tw_official_universe() -> dict[str, Any]:
-    """Fetch official TWSE + TPEx company sector maps, daily quotes, and TWSE T86 flows."""
+    """Fetch official TWSE + TPEx company sector/shares maps, daily quotes, and TWSE T86 flows."""
     errors: list[str] = []
     sector_map: dict[str, str] = {}
+    shares_map: dict[str, float] = {}
+    listing_map: dict[str, str] = {}
 
-    # 1. Official TWSE & TPEx company sector classifications
+    # 1. Official TWSE & TPEx company sector, issued shares / paid-in capital & listing date
     try:
         twse_co = json.loads(
             http_get_bytes("https://openapi.twse.com.tw/v1/opendata/t187ap03_L").decode("utf-8")
@@ -359,6 +396,15 @@ def fetch_tw_official_universe() -> dict[str, Any]:
             ind_code = str(row.get("產業別", "")).strip().zfill(2)
             if code:
                 sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
+                iss = _to_float(row.get("已發行普通股數或TDR原股發行股數"))
+                cap = _to_float(row.get("實收資本額"))
+                if iss and iss > 0:
+                    shares_map[code] = iss
+                elif cap and cap > 0:
+                    shares_map[code] = cap / 10.0
+                ld = _parse_tw_listing_date(row.get("上市日期"))
+                if ld:
+                    listing_map[code] = ld
     except Exception as exc:
         errors.append(f"twse_companies: {exc}")
 
@@ -369,13 +415,26 @@ def fetch_tw_official_universe() -> dict[str, Any]:
         for row in tpex_co:
             code = str(row.get("SecuritiesCompanyCode", "")).strip()
             ind_code = str(row.get("SecuritiesIndustryCode", "")).strip().zfill(2)
-            if code and code not in sector_map:
-                sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
+            if code:
+                if code not in sector_map:
+                    sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
+                if code not in shares_map:
+                    iss = _to_float(row.get("IssueShares"))
+                    cap = _to_float(row.get("Paidin.Capital.NTDollars"))
+                    if iss and iss > 0:
+                        shares_map[code] = iss
+                    elif cap and cap > 0:
+                        shares_map[code] = cap / 10.0
+                if code not in listing_map:
+                    ld = _parse_tw_listing_date(row.get("DateOfListing"))
+                    if ld:
+                        listing_map[code] = ld
     except Exception as exc:
         errors.append(f"tpex_companies: {exc}")
 
     # 2. Official TWSE STOCK_DAY_ALL (exact close, change, volume, actual NTD TradeValue)
     daily_rows: list[dict[str, Any]] = []
+    seen_codes: set[str] = set()
     twse_date: str | None = None
     try:
         twse_day = json.loads(
@@ -383,12 +442,12 @@ def fetch_tw_official_universe() -> dict[str, Any]:
         )
         for row in twse_day:
             code = str(row.get("Code", "")).strip()
-            # Filter to standard 4-digit common stocks (exclude ETFs starting with 00, warrants, TDRs)
-            if not (len(code) == 4 and code.isdigit() and not code.startswith("00")):
+            if not _is_tw_common_stock(code) or code in seen_codes:
                 continue
             close = _to_float(row.get("ClosingPrice"))
             if not close or close <= 0:
                 continue
+            seen_codes.add(code)
             chg = _to_float(row.get("Change")) or 0.0
             prev = close - chg
             chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
@@ -396,6 +455,7 @@ def fetch_tw_official_universe() -> dict[str, Any]:
             val = _to_float(row.get("TradeValue")) or (close * vol)
             d_iso = _roc_to_iso(row.get("Date", ""))
             twse_date = twse_date or d_iso
+            mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
             daily_rows.append(
                 {
                     "trade_date": d_iso,
@@ -408,6 +468,8 @@ def fetch_tw_official_universe() -> dict[str, Any]:
                     "change_pct": chg_pct,
                     "volume": vol,
                     "trade_value": val,
+                    "market_cap": mcap,
+                    "listing_date": listing_map.get(code, ""),
                 }
             )
     except Exception as exc:
@@ -421,11 +483,12 @@ def fetch_tw_official_universe() -> dict[str, Any]:
         )
         for row in tpex_day:
             code = str(row.get("SecuritiesCompanyCode", "")).strip()
-            if not (len(code) == 4 and code.isdigit() and not code.startswith("00")):
+            if not _is_tw_common_stock(code) or code in seen_codes:
                 continue
             close = _to_float(row.get("Close"))
             if not close or close <= 0:
                 continue
+            seen_codes.add(code)
             chg = _to_float(row.get("Change")) or 0.0
             prev = close - chg
             chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
@@ -433,6 +496,7 @@ def fetch_tw_official_universe() -> dict[str, Any]:
             val = _to_float(row.get("TransactionAmount")) or (close * vol)
             d_iso = _roc_to_iso(row.get("Date", ""))
             tpex_date = tpex_date or d_iso
+            mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
             daily_rows.append(
                 {
                     "trade_date": d_iso,
@@ -445,6 +509,8 @@ def fetch_tw_official_universe() -> dict[str, Any]:
                     "change_pct": chg_pct,
                     "volume": vol,
                     "trade_value": val,
+                    "market_cap": mcap,
+                    "listing_date": listing_map.get(code, ""),
                 }
             )
     except Exception as exc:
@@ -464,9 +530,8 @@ def fetch_tw_official_universe() -> dict[str, Any]:
             t86_date = _roc_to_iso(raw_d)
             for r in t86.get("data") or []:
                 code = str(r[0]).strip()
-                if not (len(code) == 4 and code.isdigit() and not code.startswith("00")):
+                if not _is_tw_common_stock(code):
                     continue
-                # Columns in TWSE T86: [0]=code, [1]=name, [4]=foreign_net, [10]=trust_net, [11]=dealer_net, [18]=total_net
                 foreign_net = _to_float(r[4]) if len(r) > 4 else 0.0
                 trust_net = _to_float(r[10]) if len(r) > 10 else 0.0
                 dealer_net = _to_float(r[11]) if len(r) > 11 else 0.0
@@ -512,7 +577,10 @@ def fetch_tw_official_universe() -> dict[str, Any]:
 
     return {
         "sector_map": sector_map,
+        "shares_map": shares_map,
+        "listing_map": listing_map,
         "daily_rows": daily_rows,
+        "official_eligible_count": len(daily_rows),
         "inst_rows": inst_rows,
         "tpex_idx_bars": tpex_idx_bars,
         "twse_date": twse_date,
@@ -712,6 +780,264 @@ def fetch_us_sp1500_universe() -> tuple[list[dict[str, Any]], list[str]]:
             errors.append(f"gh_sp500_fallback: {exc}")
 
     return list(seen.values()), errors
+
+
+NASDAQ_TO_GICS_SECTOR: dict[str, str] = {
+    "Technology": "Technology",
+    "Telecommunications": "Communication Services",
+    "Consumer Discretionary": "Consumer Discretionary",
+    "Consumer Staples": "Consumer Staples",
+    "Finance": "Financials",
+    "Health Care": "Health Care",
+    "Industrials": "Industrials",
+    "Energy": "Energy",
+    "Basic Materials": "Materials",
+    "Utilities": "Utilities",
+    "Real Estate": "Real Estate",
+}
+
+_US_EXCLUDE_NAME_RE = re.compile(
+    r"\b("
+    r"warrants?|rights?|units?|preferred|pref\.?|fractional\s+interest|"
+    r"notes?\s+due|debentures?|subordinated|senior\s+notes?|"
+    r"acquisition\s+corp|spac\b|blank\s+check|etf\b|etn\b|closed-end|"
+    r"municipal|bond\s+fund|income\s+fund|income\s+trust|royalty\s+trust|"
+    r"nextshares|tracking\s+stock|contingent\s+value"
+    r")\b|"
+    r"\d+(?:\.\d+)?%\s*(?:series|preferred|senior|notes|cumulative|fixed|floating|junior)|"
+    r"1/\d+(?:th|rd|nd|st)?\s+interest",
+    re.IGNORECASE,
+)
+
+_US_TRUST_FUND_RE = re.compile(r"\b(trust|fund)\b", re.IGNORECASE)
+_US_REIT_KEEP_RE = re.compile(r"\b(reit|real\s+estate|properties|property|mortgage|housing|industrial\s+trust)\b", re.IGNORECASE)
+
+
+def _infer_gics_from_industry(industry: str) -> str:
+    low = (industry or "").lower()
+    if any(k in low for k in ("semiconductor", "software", "computer", "edp", "electronic data", "it service", "cloud", "cyber")):
+        return "Technology"
+    if any(k in low for k in ("bank", "financ", "insur", "invest", "broker", "credit", "capital market", "asset manage")):
+        return "Financials"
+    if any(k in low for k in ("pharma", "biotech", "medical", "health", "hospital", "diagnostic", "therapeut", "drug")):
+        return "Health Care"
+    if any(k in low for k in ("oil", "gas", "petroleum", "energy", "coal", "refin")):
+        return "Energy"
+    if any(k in low for k in ("mining", "metal", "gold", "silver", "copper", "steel", "chemical", "aluminum", "lithium", "material", "paper", "forest")):
+        return "Materials"
+    if any(k in low for k in ("electric util", "water supply", "natural gas dist", "power generation", "utilit")):
+        return "Utilities"
+    if any(k in low for k in ("real estate", "reit")):
+        return "Real Estate"
+    if any(k in low for k in ("telecom", "broadcast", "media", "entertainment", "publish", "advertising", "cable", "interactive")):
+        return "Communication Services"
+    if any(k in low for k in ("food", "beverage", "tobacco", "household", "personal care", "grocery", "supermarket", "farming")):
+        return "Consumer Staples"
+    if any(k in low for k in ("retail", "restaurant", "hotel", "apparel", "auto", "motor", "casino", "leisure", "homebuild", "clothing", "consumer")):
+        return "Consumer Discretionary"
+    return "Industrials"
+
+
+def _is_us_common_symbol(sym: str, exchange: str) -> bool:
+    if not sym:
+        return False
+    if exchange == "NASDAQ":
+        if not re.match(r"^[A-Z]{1,5}$", sym):
+            return False
+        if len(sym) == 5 and sym[-1] in ("W", "R", "U", "P", "O", "Q", "Z"):
+            return False
+        return True
+    # NYSE / NYSE American
+    if any(ch in sym for ch in "$/+~^=-"):
+        return False
+    return bool(re.match(r"^[A-Z]{1,5}(?:\.[AB])?$", sym))
+
+
+def _clean_us_company_name(raw_name: str) -> str:
+    name = re.sub(r"\s+-\s+(Common Stock|Ordinary Shares|Class [A-Z].*|American Depositary.*|Depositary Shares.*)$", "", raw_name, flags=re.IGNORECASE).strip()
+    name = re.sub(r"\s+(Common Stock|Ordinary Shares|Class [A-Z] Common Stock)$", "", name, flags=re.IGNORECASE).strip()
+    return name or raw_name.strip()
+
+
+def fetch_us_full_universe() -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """Fetch full-market US operating common stocks (NYSE, NASDAQ, NYSE American).
+
+    Three complementary free sources:
+    1. Official Nasdaq Trader Symbol Directory (nasdaqlisted.txt + otherlisted.txt)
+    2. rreichel3/US-Stock-Symbols daily mirror (marketCap, sector, industry, ipoyear, Blank Checks filter)
+    3. S&P Composite 1500 official GICS Sector + Sub-Industry overlay
+    """
+    errors: list[str] = []
+    directory: dict[str, dict[str, Any]] = {}
+    exchange_counts = {"NASDAQ": 0, "NYSE": 0, "AMEX": 0}
+    excluded_spac = 0
+
+    # 1a. Nasdaq listed
+    try:
+        raw_nq = http_get_bytes("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt", timeout=15, retries=3).decode("utf-8", errors="ignore")
+        for line in raw_nq.splitlines()[1:]:
+            if not line or line.startswith("File Creation Time"):
+                continue
+            parts = line.split("|")
+            if len(parts) < 8:
+                continue
+            sym = parts[0].strip().upper()
+            sec_name = parts[1].strip()
+            test_issue = parts[3].strip().upper()
+            etf_flag = parts[6].strip().upper()
+            nextshares = parts[7].strip().upper()
+            if test_issue == "Y" or etf_flag == "Y" or nextshares == "Y":
+                continue
+            if not _is_us_common_symbol(sym, "NASDAQ"):
+                continue
+            if _US_EXCLUDE_NAME_RE.search(sec_name):
+                continue
+            if _US_TRUST_FUND_RE.search(sec_name) and not _US_REIT_KEEP_RE.search(sec_name):
+                continue
+            directory[sym] = {
+                "code": sym,
+                "yahoo_symbol": sym.replace(".", "-"),
+                "name": _clean_us_company_name(sec_name),
+                "raw_name": sec_name,
+                "exchange": "NASDAQ",
+                "sector": "",
+                "sub_industry": "",
+                "market_cap": 0.0,
+                "listing_date": "",
+                "themes": [],
+                "tier": "US_ALL",
+            }
+    except Exception as exc:
+        errors.append(f"nasdaqlisted: {exc}")
+
+    # 1b. NYSE (N) & NYSE American (A)
+    try:
+        raw_oth = http_get_bytes("https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt", timeout=15, retries=3).decode("utf-8", errors="ignore")
+        ex_map = {"N": "NYSE", "A": "AMEX"}
+        for line in raw_oth.splitlines()[1:]:
+            if not line or line.startswith("File Creation Time"):
+                continue
+            parts = line.split("|")
+            if len(parts) < 7:
+                continue
+            sym = parts[0].strip().upper()
+            sec_name = parts[1].strip()
+            ex_code = parts[2].strip().upper()
+            etf_flag = parts[4].strip().upper()
+            test_issue = parts[6].strip().upper()
+            if ex_code not in ex_map:
+                continue
+            if test_issue == "Y" or etf_flag == "Y":
+                continue
+            ex_name = ex_map[ex_code]
+            if not _is_us_common_symbol(sym, ex_name):
+                continue
+            if _US_EXCLUDE_NAME_RE.search(sec_name):
+                continue
+            if _US_TRUST_FUND_RE.search(sec_name) and not _US_REIT_KEEP_RE.search(sec_name):
+                continue
+            if sym not in directory:
+                directory[sym] = {
+                    "code": sym,
+                    "yahoo_symbol": sym.replace(".", "-"),
+                    "name": _clean_us_company_name(sec_name),
+                    "raw_name": sec_name,
+                    "exchange": ex_name,
+                    "sector": "",
+                    "sub_industry": "",
+                    "market_cap": 0.0,
+                    "listing_date": "",
+                    "themes": [],
+                    "tier": "US_ALL",
+                }
+    except Exception as exc:
+        errors.append(f"otherlisted: {exc}")
+
+    # 2. Enrich with rreichel3/US-Stock-Symbols daily mirror (marketCap, sector, industry, SPAC exclusion)
+    mirror_meta: dict[str, dict[str, Any]] = {}
+    for ex_slug in ("nasdaq", "nyse", "amex"):
+        url = f"https://raw.githubusercontent.com/rreichel3/US-Stock-Symbols/main/{ex_slug}/{ex_slug}_full_tickers.json"
+        try:
+            arr = json.loads(http_get_bytes(url, timeout=15, retries=2).decode("utf-8", errors="ignore"))
+            for row in arr:
+                sym = str(row.get("symbol") or "").strip().upper().replace("/", ".")
+                if sym and sym not in mirror_meta:
+                    mirror_meta[sym] = row
+        except Exception as exc:
+            errors.append(f"us_symbols_{ex_slug}: {exc}")
+
+    # Filter SPACs & populate metadata
+    cleaned_dir: dict[str, dict[str, Any]] = {}
+    for sym, item in directory.items():
+        mm = mirror_meta.get(sym) or mirror_meta.get(sym.replace(".", "/"))
+        if mm:
+            ind = str(mm.get("industry") or "").strip()
+            sec_raw = str(mm.get("sector") or "").strip()
+            if ind.lower() == "blank checks":
+                excluded_spac += 1
+                continue
+            # Also skip non-REIT trusts/funds if mirror says Finance / Investment Managers & name has trust/fund
+            mcap = _to_float(mm.get("marketCap")) or 0.0
+            item["market_cap"] = mcap
+            if ind:
+                item["sub_industry"] = ind
+            gics = NASDAQ_TO_GICS_SECTOR.get(sec_raw, "")
+            if not gics:
+                gics = _infer_gics_from_industry(ind) if ind else ""
+            item["sector"] = gics
+            ipo_yr = str(mm.get("ipoyear") or "").strip()
+            if ipo_yr.isdigit() and len(ipo_yr) == 4:
+                item["listing_date"] = f"{ipo_yr}-01-01"
+            if mm.get("name"):
+                nm = _clean_us_company_name(str(mm["name"]))
+                if nm:
+                    item["name"] = nm
+        cleaned_dir[sym] = item
+
+    # 3. Highest-priority S&P Composite 1500 official GICS Sector & Sub-Industry overlay
+    sp1500, sp_errs = fetch_us_sp1500_universe()
+    errors.extend(sp_errs)
+    for sp in sp1500:
+        code = sp["code"]
+        if code in cleaned_dir:
+            cleaned_dir[code]["sector"] = sp["sector"]
+            if sp.get("sub_industry"):
+                cleaned_dir[code]["sub_industry"] = sp["sub_industry"]
+            cleaned_dir[code]["tier"] = sp.get("tier", "SP1500")
+            if sp.get("name"):
+                cleaned_dir[code]["name"] = sp["name"]
+        else:
+            cleaned_dir[code] = {
+                "code": code,
+                "yahoo_symbol": sp["yahoo_symbol"],
+                "name": sp["name"],
+                "exchange": "NYSE",
+                "sector": sp["sector"],
+                "sub_industry": sp.get("sub_industry", ""),
+                "market_cap": 0.0,
+                "listing_date": "",
+                "themes": [],
+                "tier": sp.get("tier", "SP1500"),
+            }
+
+    # Finalize GICS 11 assignment & exchange counts
+    result: list[dict[str, Any]] = []
+    for sym, item in cleaned_dir.items():
+        if not item.get("sector"):
+            item["sector"] = _infer_gics_from_industry(item.get("sub_industry") or item.get("raw_name") or "")
+        item.pop("raw_name", None)
+        ex = item.get("exchange", "")
+        if ex in exchange_counts:
+            exchange_counts[ex] += 1
+        result.append(item)
+
+    stats = {
+        "official_eligible_count": len(result),
+        "exchange_counts": exchange_counts,
+        "sp1500_count": len(sp1500),
+        "excluded_spac": excluded_spac,
+    }
+    return result, stats, errors
 
 
 def fetch_yfinance_daily_chunked(

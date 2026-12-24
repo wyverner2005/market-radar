@@ -1,25 +1,25 @@
-name: Historical Backfill & Repair
+name: Manual Full Backfill & Taxonomy Rebuild (V2.0)
 
 on:
   workflow_dispatch:
     inputs:
       market:
-        description: "Target market to backfill"
+        description: "Target market (tw | us | global | all)"
         type: choice
-        options:
-          - all
-          - tw
-          - us
-          - global
-        default: all
+        options: ["all", "tw", "us", "global"]
+        default: "all"
       backfill_days:
-        description: "Number of trading days to compute snapshots for"
+        description: "Replay/matrix lookback trading days"
         type: string
-        default: "90"
+        default: "60"
       force_full:
-        description: "Force full history re-download (split/dividend reset)"
+        description: "Force full 2y history re-fetch"
         type: boolean
-        default: true
+        default: false
+      max_1h_seconds:
+        description: "Max 1H fetch budget per market (seconds)"
+        type: string
+        default: "150"
 
 permissions:
   contents: write
@@ -27,35 +27,40 @@ permissions:
   id-token: write
   actions: read
 
+concurrency:
+  group: market-radar-data-update
+  cancel-in-progress: false
+
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
+      changed: ${{ steps.publish.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Restore existing site/data from data-live branch
+        run: bash scripts/publish_data_live.sh restore
+      - name: Restore incremental SQLite cache
+        uses: actions/cache@v4
+        with:
+          path: data/market_radar.sqlite3
+          key: market-radar-sqlite-v2-bf-${{ github.run_id }}
+          restore-keys: |
+            market-radar-sqlite-v2-
       - name: Run backfill pipeline
         run: |
           FORCE=""
           if [ "${{ inputs.force_full }}" = "true" ]; then FORCE="--force-full"; fi
-          python3 -m etl.run_pipeline --market "${{ inputs.market }}" --backfill-days "${{ inputs.backfill_days }}" $FORCE
-      - name: Commit backfilled snapshots
-        id: commit
+          python3 -u -m etl.run_pipeline --market "${{ inputs.market }}" --backfill-days "${{ inputs.backfill_days }}" --max-1h-seconds "${{ inputs.max_1h_seconds }}" $FORCE
+      - name: Publish backfilled snapshots to orphan data-live branch
+        id: publish
         run: |
-          git config user.name "market-radar-bot"
-          git config user.email "market-radar-bot@users.noreply.github.com"
-          git add site/data/
-          if ! git diff --cached --quiet; then
-            git commit -m "data(backfill): ${{ inputs.market }} (${{ inputs.backfill_days }}d)"
-            git push
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          bash scripts/publish_data_live.sh publish "data(backfill): ${{ inputs.market }} (${{ inputs.backfill_days }}d)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy-pages:
     needs: backfill

@@ -1,4 +1,4 @@
-name: Update US & Global Markets (Autonomous Post-Close, DST-Aware)
+name: Update US & Global Markets (Autonomous Post-Close V2.0, DST-Aware)
 
 on:
   schedule:
@@ -9,9 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       force_full:
-        description: "Force full 15-month history refresh"
+        description: "Force full 2y history refresh"
         type: boolean
         default: false
+      max_1h_seconds:
+        description: "Max 1H fetch budget (seconds)"
+        type: string
+        default: "150"
 
 permissions:
   contents: write
@@ -26,9 +30,9 @@ concurrency:
 jobs:
   update-us-global:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
+      changed: ${{ steps.publish.outputs.changed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,26 +42,31 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Restore existing site/data from data-live branch
+        run: bash scripts/publish_data_live.sh restore
+
       - name: Restore incremental SQLite cache
         uses: actions/cache@v4
         with:
           path: data/market_radar.sqlite3
-          key: market-radar-sqlite-us-${{ github.run_id }}
+          key: market-radar-sqlite-v2-us-${{ github.run_id }}
           restore-keys: |
-            market-radar-sqlite-us-
-            market-radar-sqlite-
+            market-radar-sqlite-v2-us-
+            market-radar-sqlite-v2-
 
-      - name: Run autonomous US + Global ETL (Zero LLM)
+      - name: Run autonomous US + Global ETL V2.0 (Zero LLM)
         run: |
           FLAGS="--respect-schedule"
+          BUDGET="150"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             FLAGS=""
+            BUDGET="${{ inputs.max_1h_seconds }}"
             if [ "${{ inputs.force_full }}" = "true" ]; then
               FLAGS="--force-full"
             fi
           fi
-          python3 -m etl.run_pipeline --market us --backfill-days 60 $FLAGS
-          python3 -m etl.run_pipeline --market global
+          python3 -u -m etl.run_pipeline --market us --backfill-days 60 --max-1h-seconds "$BUDGET" $FLAGS
+          python3 -u -m etl.run_pipeline --market global
 
       - name: Verify data integrity
         run: |
@@ -70,21 +79,12 @@ jobs:
               sys.exit(1)
           EOF
 
-      - name: Commit updated static snapshots
-        id: commit
+      - name: Publish snapshots to orphan data-live branch
+        id: publish
         run: |
-          git config user.name "market-radar-bot"
-          git config user.email "market-radar-bot@users.noreply.github.com"
-          git add site/data/
-          if ! git diff --cached --quiet; then
-            AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["us"]["as_of_date"])')
-            git commit -m "data(us+global): autonomous snapshot ${AS_OF}"
-            git push
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No snapshot changes to commit."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["us"]["as_of_date"])')
+          bash scripts/publish_data_live.sh publish "data(us+global): autonomous snapshot ${AS_OF}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy-pages:
     needs: update-us-global
