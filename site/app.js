@@ -1022,10 +1022,25 @@
       .sort((a, b) => (a.rank_delta_5d || 0) - (b.rank_delta_5d || 0) || (a.rs_delta_5d || 0) - (b.rs_delta_5d || 0))
       .slice(0, 3);
 
+    const sectorTopLeaders = (secName) =>
+      (md.stocks || [])
+        .filter((st) => st.sector === secName && st.liquid !== false)
+        .sort((a, b) => b.rs - a.rs)
+        .slice(0, 2);
+
     const renderSpotItems = (arr) =>
       arr
-        .map(
-          (s, idx) => `
+        .map((s, idx) => {
+          const leads = sectorTopLeaders(s.name);
+          const leadHtml = leads.length
+            ? `<div class="spot-leaders-row">${leads
+                .map(
+                  (ld) =>
+                    `<button type="button" class="spot-leader-pill" data-dex-stock="${STATE.market}:${esc(ld.code)}" title="開啟 ${esc(ld.code)} ${esc(ld.name)} 個股圖鑑"><span class="mono">${esc(ld.code)}</span><span>${esc(ld.name.slice(0, 6))}</span><span class="num gold">${ld.rs}</span></button>`
+                )
+                .join("")}</div>`
+            : "";
+          return `
           <div class="spot-item ${idx === 0 ? "is-first" : ""}" data-jump-sector="${esc(s.name)}">
             <div class="spot-item-top">
               <div class="spot-name-wrap">
@@ -1041,12 +1056,13 @@
               <span>20D: ${fmtPct(s.ret_20d)}</span>
               <span>>50MA: <strong class="num">${s.gt50_pct.toFixed(0)}%</strong></span>
             </div>
+            ${leadHtml}
             <div class="spot-item-top">
               <span class="subtext">上漲率 ${s.adv_pct.toFixed(0)}% · 成分 ${s.count} 檔</span>
               <span class="spot-cta">查看個股圖牆 →</span>
             </div>
-          </div>`
-        )
+          </div>`;
+        })
         .join("");
 
     // Zone 3 Turnover Share Activity (right table prioritizes sync-up + 5D delta; left bars sorted by turnover share)
@@ -1163,14 +1179,140 @@
              </div>
            </div>`;
 
+    // Today's Strong Stocks (Top 8 liquid RS leaders for current market)
+    const strongStocks = [...(md.stocks || [])]
+      .filter((s) => s.liquid !== false)
+      .sort((a, b) => b.rs - a.rs || (b.rs_d5 || 0) - (a.rs_d5 || 0))
+      .slice(0, 8);
+    const strongStocksHtml = strongStocks
+      .map(
+        (s) => `
+        <button type="button" class="strong-stock-card" data-dex-stock="${STATE.market}:${esc(s.code)}" title="開啟 ${esc(s.code)} ${esc(s.name)} Stock Dex 個股圖鑑">
+          <div class="strong-stock-top">
+            <div class="strong-stock-id">
+              <span class="mono" style="font-weight:700;color:var(--accent)">${esc(s.code)}</span>
+              <span class="strong-stock-name">${esc(s.name)}</span>
+            </div>
+            ${rsBadge(s.rs)}
+          </div>
+          <div class="strong-stock-meta">
+            <span>${esc(s.sector)}${s.sub_industry ? ` · ${esc(s.sub_industry.slice(0, 8))}` : ""}</span>
+            <span class="num">5DΔ ${fmtNum(s.rs_d5, 0, true)}</span>
+          </div>
+          <div class="strong-stock-meta">
+            <span class="num">${s.price.toFixed(2)} ${fmtPct(s.ret_1d)}</span>
+            <span class="subtext">20D ${fmtPct(s.ret_20d)}</span>
+          </div>
+        </button>`
+      )
+      .join("");
+
     root.innerHTML = `
-      <!-- Zone 1: Market Overview -->
+      <!-- Zone 0: Stock Dex Global Search Entry -->
+      <section class="section-block sdx-home-section">
+        <div id="sdxHomeSearchRoot"></div>
+      </section>
+
+      <!-- Zone 1: Today's Sector Spotlight (Hero Area) -->
       <section class="section-block">
         <div class="section-head">
-          <h1 class="section-title">市場環境 <span class="section-desc">${isTW ? "台灣市場" : "美國市場"} · 收盤基準 ${esc(md.as_of_date)}</span></h1>
-          <span class="section-desc">${isTW
+          <h1 class="section-title">今日板塊焦點 <span class="section-desc">${isTW ? "台灣市場" : "美國市場"} · 收盤基準 ${esc(md.as_of_date)} · 點板塊進圖牆、點個股開圖鑑</span></h1>
+        </div>
+        <div class="spotlight-grid">
+          <div class="spot-card spot-accent-emerge">
+            <div class="spot-card-head">
+              <div class="spot-card-title"><span>加速轉強</span><span class="spot-card-en">Emerging</span></div>
+              <span class="tag emerge">近 5 日排名推進最快</span>
+            </div>
+            <div class="spot-list">${renderSpotItems(emergingList)}</div>
+          </div>
+
+          <div class="spot-card spot-accent-lead">
+            <div class="spot-card-head">
+              <div class="spot-card-title"><span>持續領先</span><span class="spot-card-en">Leading</span></div>
+              <span class="tag lead">板塊 RS 前三名</span>
+            </div>
+            <div class="spot-list">${renderSpotItems(leadingList)}</div>
+          </div>
+
+          <div class="spot-card spot-accent-weak">
+            <div class="spot-card-head">
+              <div class="spot-card-title"><span>明顯轉弱</span><span class="spot-card-en">Weakening</span></div>
+              <span class="tag weak">近 5 日排名退步最多</span>
+            </div>
+            <div class="spot-list">${renderSpotItems(weakeningList)}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Zone 2: Sector Rotation (Moved directly below Today's Sector Spotlight) -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2 class="section-title">板塊輪動 <span class="section-desc">預設凸顯 RS 前 5 名＋近期排名上升最快 3 個板塊</span></h2>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="segmented">
+              <button class="seg-btn ${STATE.rotViz === "migration" ? "active" : ""}" data-rotviz="migration">板塊排名遷移圖</button>
+              <button class="seg-btn ${STATE.rotViz === "matrix" ? "active" : ""}" data-rotviz="matrix">歷史熱力矩陣</button>
+              <button class="seg-btn ${STATE.rotViz === "rrg" ? "active" : ""}" data-rotviz="rrg">輪動四象限</button>
+            </div>
+            ${vizControls}
+          </div>
+          <div class="panel-body">
+            ${STATE.rotViz === "migration" ? `<div class="legend-pills" id="migLegend"></div>` : ""}
+            <div class="viz-box" id="rotVizBox"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">板塊強弱明細表 <span class="panel-sub">點擊任一列原地展開個股圖牆</span></div>
+            <div class="segmented">
+              <button class="seg-btn ${!isEq ? "active" : ""}" data-rotweight="vw">${isTW ? "成交加權" : "ETF 加權"}</button>
+              <button class="seg-btn ${isEq ? "active" : ""}" data-rotweight="eq">等權重</button>
+            </div>
+          </div>
+          <div class="table-wrap sector-table-wrap">
+            <table class="fin-table">
+              <thead>
+                <tr>
+                  ${th("rank", "#", "center")}
+                  ${th("name", "板塊", "left")}
+                  <th class="center">輪動狀態</th>
+                  ${th("ret_1d", "1D")}
+                  ${th("ret_5d", "5D")}
+                  ${th("ret_20d", "20D")}
+                  ${th("ret_60d", "60D")}
+                  ${th("avg_rs", "板塊RS / 5DΔ")}
+                  ${th("turnover_share", "成交占比 / 5DΔ")}
+                  ${th("rvol", "RVOL")}
+                  ${th("adv_pct", "上漲%")}
+                  ${th("gt50_pct", ">50MA")}
+                  ${isTW ? th("inst_total_b", "三大法人") : ""}
+                </tr>
+              </thead>
+              <tbody>${secTableRows}</tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Zone 3: Today's Strong Stocks -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2 class="section-title">今日強勢個股 <span class="section-desc">流動性母體 RS 領先標的 · 點擊開啟 Stock Dex 個股圖鑑</span></h2>
+          <button type="button" class="btn sm primary" id="homeGoRsWallBtn">全市場 RS 排名與圖牆 →</button>
+        </div>
+        <div class="strong-stocks-grid">${strongStocksHtml}</div>
+      </section>
+
+      <!-- Zone 4: Market Overview -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2 class="section-title">市場環境 <span class="section-desc">${isTW
             ? `上市櫃全市場普通股 ${md.universe_count} 檔（流動性 ${md.liquid_count || "—"} 檔 · ${md.sectors.length} 板塊 · ${(md.concept_index || []).length} 概念族群）`
-            : `美股全市場普通股 ${md.universe_count} 檔（流動性 ${md.liquid_count || "—"} 檔 · GICS 11 板塊 · ${(md.concept_index || []).length} 概念族群）`}</span>
+            : `美股全市場普通股 ${md.universe_count} 檔（流動性 ${md.liquid_count || "—"} 檔 · GICS 11 板塊 · ${(md.concept_index || []).length} 概念族群）`}</span></h2>
         </div>
         <div class="overview-4grid">
           <div class="stat-card">
@@ -1237,39 +1379,7 @@
         </div>
       </section>
 
-      <!-- Zone 2: Today's Sector Spotlight (Hero Area) -->
-      <section class="section-block">
-        <div class="section-head">
-          <h2 class="section-title">今日板塊焦點 <span class="section-desc">點擊任一板塊直接進入該板塊 RS 個股圖牆</span></h2>
-        </div>
-        <div class="spotlight-grid">
-          <div class="spot-card spot-accent-emerge">
-            <div class="spot-card-head">
-              <div class="spot-card-title"><span>加速轉強</span><span class="spot-card-en">Emerging</span></div>
-              <span class="tag emerge">近 5 日排名推進最快</span>
-            </div>
-            <div class="spot-list">${renderSpotItems(emergingList)}</div>
-          </div>
-
-          <div class="spot-card spot-accent-lead">
-            <div class="spot-card-head">
-              <div class="spot-card-title"><span>持續領先</span><span class="spot-card-en">Leading</span></div>
-              <span class="tag lead">板塊 RS 前三名</span>
-            </div>
-            <div class="spot-list">${renderSpotItems(leadingList)}</div>
-          </div>
-
-          <div class="spot-card spot-accent-weak">
-            <div class="spot-card-head">
-              <div class="spot-card-title"><span>明顯轉弱</span><span class="spot-card-en">Weakening</span></div>
-              <span class="tag weak">近 5 日排名退步最多</span>
-            </div>
-            <div class="spot-list">${renderSpotItems(weakeningList)}</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Zone 3: Turnover Share Activity -->
+      <!-- Zone 5: Turnover Share Activity -->
       <section class="section-block">
         <div class="section-head">
           <h2 class="section-title">成交額占比變化 <span class="section-desc">觀察市場交易活動轉移；綠標代表成交占比擴大且 RS 同步轉強（非淨流入）</span></h2>
@@ -1298,60 +1408,14 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <!-- Zone 4: Sector Rotation -->
-      <section class="section-block">
-        <div class="section-head">
-          <h2 class="section-title">板塊輪動 <span class="section-desc">預設凸顯 RS 前 5 名＋近期排名上升最快 3 個板塊</span></h2>
-        </div>
-        <div class="panel">
-          <div class="panel-head">
-            <div class="segmented">
-              <button class="seg-btn ${STATE.rotViz === "migration" ? "active" : ""}" data-rotviz="migration">板塊排名遷移圖</button>
-              <button class="seg-btn ${STATE.rotViz === "matrix" ? "active" : ""}" data-rotviz="matrix">歷史熱力矩陣</button>
-              <button class="seg-btn ${STATE.rotViz === "rrg" ? "active" : ""}" data-rotviz="rrg">輪動四象限</button>
-            </div>
-            ${vizControls}
-          </div>
-          <div class="panel-body">
-            ${STATE.rotViz === "migration" ? `<div class="legend-pills" id="migLegend"></div>` : ""}
-            <div class="viz-box" id="rotVizBox"></div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <div class="panel-title">板塊強弱明細表 <span class="panel-sub">點擊任一列原地展開個股圖牆</span></div>
-            <div class="segmented">
-              <button class="seg-btn ${!isEq ? "active" : ""}" data-rotweight="vw">${isTW ? "成交加權" : "ETF 加權"}</button>
-              <button class="seg-btn ${isEq ? "active" : ""}" data-rotweight="eq">等權重</button>
-            </div>
-          </div>
-          <div class="table-wrap sector-table-wrap">
-            <table class="fin-table">
-              <thead>
-                <tr>
-                  ${th("rank", "#", "center")}
-                  ${th("name", "板塊", "left")}
-                  <th class="center">輪動狀態</th>
-                  ${th("ret_1d", "1D")}
-                  ${th("ret_5d", "5D")}
-                  ${th("ret_20d", "20D")}
-                  ${th("ret_60d", "60D")}
-                  ${th("avg_rs", "板塊RS / 5DΔ")}
-                  ${th("turnover_share", "成交占比 / 5DΔ")}
-                  ${th("rvol", "RVOL")}
-                  ${th("adv_pct", "上漲%")}
-                  ${th("gt50_pct", ">50MA")}
-                  ${isTW ? th("inst_total_b", "三大法人") : ""}
-                </tr>
-              </thead>
-              <tbody>${secTableRows}</tbody>
-            </table>
-          </div>
-        </div>
       </section>`;
+
+    window.StockDex?.renderHomeSearch(document.getElementById("sdxHomeSearchRoot"));
+    document.getElementById("homeGoRsWallBtn")?.addEventListener("click", () => {
+      STATE.view = "rs";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
 
     // Bind Zone 2 & Zone 3 click -> jump straight to filtered RS Chart Wall
     root.querySelectorAll("[data-jump-sector]").forEach((el) =>
@@ -1713,7 +1777,7 @@
       <div class="reverse-match-bar">
         <span>個股反查命中：</span>
         ${matchedStocksByQuery.slice(0, 4).map((s) => `
-          <span class="leader-chip clickable-stock" data-direct-stock="${esc(s.code)}" title="點擊檢視 ${esc(s.code)} ${esc(s.name)} K線">
+          <span class="leader-chip clickable-stock" data-dex-stock="${STATE.market}:${esc(s.code)}" title="點擊開啟 ${esc(s.code)} ${esc(s.name)} Stock Dex 個股圖鑑">
             <strong class="mono">${esc(s.code)}</strong> ${esc(s.name)}
             <span class="subtext">(${(s.concepts || []).length} 概念)</span>
           </span>`).join("")}
@@ -1793,7 +1857,7 @@
           ? `<strong>#${c.rank}</strong> <span class="subtext">${fmtNum(c.rank_delta_5d, 0, true)}</span>`
           : `<span class="muted">—</span>`;
         const leaderChips = (c.leaders || []).slice(0, 3).map((ld) => `
-          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-open-stock="${esc(c.concept_id)}|${esc(ld.code)}" title="點擊開啟 ${esc(ld.code)} ${esc(ld.name)} 雙週期 K 線（RS ${ld.rs} · 5D ${ld.ret_5d >= 0 ? "+" : ""}${ld.ret_5d}%）">
+          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-dex-stock="${STATE.market}:${esc(ld.code)}" title="點擊開啟 ${esc(ld.code)} ${esc(ld.name)} Stock Dex 個股圖鑑（RS ${ld.rs} · 5D ${ld.ret_5d >= 0 ? "+" : ""}${ld.ret_5d}%）">
             <span class="mono" style="font-weight:700">${esc(ld.code)}</span>
             <span>${esc(ld.name.slice(0, 5))}</span>
             <span class="num gold">${ld.rs}</span>
@@ -1862,7 +1926,7 @@
         const isStarred = STATE.starredConcepts.has(c.concept_id);
         const td5 = c.turnover_delta_5d_pp ?? c.turnover_delta_5d ?? 0;
         const leaderChips = (c.leaders || []).slice(0, 3).map((ld) => `
-          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-open-stock="${esc(c.concept_id)}|${esc(ld.code)}">
+          <span class="leader-chip clickable-stock ${ld.breakout ? "bo" : ""}" data-dex-stock="${STATE.market}:${esc(ld.code)}">
             <strong class="mono">${esc(ld.code)}</strong> ${esc(ld.name.slice(0, 4))} <span class="num gold">${ld.rs}</span>
           </span>`).join("");
         return `<div class="m-concept-card" data-open-concept="${esc(c.concept_id)}">
@@ -2908,13 +2972,14 @@
             <div class="rs-card-row1">
               <div class="rs-card-id">
                 <button class="star-btn ${starred ? "on" : ""}" data-star="${esc(s.code)}" title="收藏至自訂清單">${starred ? "★" : "☆"}</button>
-                <span class="rs-code mono">${esc(s.code)}</span>
-                <span class="rs-name">${esc(s.name)}</span>
+                <span class="rs-code mono dex-trigger" data-dex-stock="${market}:${esc(s.code)}" title="開啟 Stock Dex 個股圖鑑">${esc(s.code)}</span>
+                <span class="rs-name dex-trigger" data-dex-stock="${market}:${esc(s.code)}" title="開啟 Stock Dex 個股圖鑑">${esc(s.name)}</span>
                 ${rsBadge(s.rs, true)}
                 <span class="num" style="font-size:14px;font-weight:600" title="近 5 日 RS 變化">${fmtNum(s.rs_d5, 0, true)}</span>
                 ${h1Badge}
               </div>
               <div class="rs-card-actions">
+                <button class="btn sm" data-dex-stock="${market}:${esc(s.code)}" title="開啟 Stock Dex 個股圖鑑">📇 圖鑑</button>
                 <button class="btn sm" data-zoom-code="${esc(s.code)}" title="放大檢視雙週期">🔍 放大</button>
                 <a class="tv-link" href="${tvUrl(s.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>
               </div>
@@ -3024,8 +3089,8 @@
         return `<tr class="clickable" data-open-stock="${esc(s.code)}">
           <td class="center"><button class="star-btn ${starred ? "on" : ""}" data-star="${esc(s.code)}">${starred ? "★" : "☆"}</button></td>
           <td class="num center">${s.rank}</td>
-          <td class="left mono"><strong>${esc(s.code)}</strong></td>
-          <td class="left"><strong>${esc(s.name)}</strong></td>
+          <td class="left mono"><strong class="dex-trigger" data-dex-stock="${market}:${esc(s.code)}" title="開啟 Stock Dex 個股圖鑑">${esc(s.code)}</strong></td>
+          <td class="left"><strong class="dex-trigger" data-dex-stock="${market}:${esc(s.code)}" title="開啟 Stock Dex 個股圖鑑">${esc(s.name)}</strong></td>
           <td class="center">${rsBadge(s.rs)}</td>
           <td class="num">${fmtNum(s.rs_d5, 0, true)}</td>
           <td class="num">${fmtNum(s.rs_d20, 0, true)}</td>
@@ -3200,7 +3265,7 @@
           <td class="num">${g.turnover_share_standalone.toFixed(1)}%</td>
           <td class="num">${g.adv_pct.toFixed(0)}%</td>
           <td class="num">${g.gt50_pct.toFixed(0)}%</td>
-          <td class="left mono subtext">${esc((g.leaders || []).join(", "))}</td>
+          <td class="left mono subtext">${(g.leaders || []).map((c) => `<span class="dex-trigger" data-dex-stock="${STATE.market}:${esc(c)}" title="開啟 ${esc(c)} 個股圖鑑">${esc(c)}</span>`).join(", ")}</td>
         </tr>`
       )
       .join("");
@@ -3447,8 +3512,8 @@
           <div class="table-wrap"><table class="fin-table">
             <thead><tr><th class="center">#</th><th class="left">代號</th><th class="left">名稱</th><th class="left">板塊</th><th class="center">RS</th><th>收盤</th><th>20D</th></tr></thead>
             <tbody>${(snap.top_stocks || []).map((st) => `<tr>
-              <td class="center num">${st.rank}</td><td class="left mono"><strong>${esc(st.code)}</strong></td>
-              <td class="left">${esc(st.name)}</td><td class="left"><span class="tag">${esc(st.sector)}</span></td>
+              <td class="center num">${st.rank}</td><td class="left mono"><strong class="dex-trigger" data-dex-stock="${STATE.market}:${esc(st.code)}">${esc(st.code)}</strong></td>
+              <td class="left"><span class="dex-trigger" data-dex-stock="${STATE.market}:${esc(st.code)}">${esc(st.name)}</span></td><td class="left"><span class="tag">${esc(st.sector)}</span></td>
               <td class="center">${rsBadge(st.rs)}</td><td class="num">${st.price.toFixed(2)}</td><td>${fmtPct(st.ret_20d)}</td>
             </tr>`).join("")}</tbody>
           </table></div>
@@ -3891,6 +3956,23 @@
         render();
       })
     );
+    document.getElementById("stockDexSearchBtn")?.addEventListener("click", () => window.StockDex?.openSearch());
+    document.addEventListener("click", (e) => {
+      const trg = e.target.closest("[data-dex-stock]");
+      if (!trg) return;
+      e.stopPropagation();
+      const raw = trg.dataset.dexStock || "";
+      const sep = raw.indexOf(":");
+      if (sep > 0) {
+        window.StockDex?.open(raw.slice(0, sep), raw.slice(sep + 1));
+      }
+    });
+    window.StockDex?.init({
+      getMarketData: (m) => STATE.data[m] || null,
+      isWatched: (m, c) => STATE.watchlist.has(watchKey(m, c)),
+      toggleWatch: (m, c) => toggleWatch(m, c),
+      openKlineLightbox: (m, st) => openLightbox([st], 0, null, m),
+    });
     document.getElementById("chartSettingsBtn").addEventListener("click", openChartSettingsModal);
     document.getElementById("healthBtn").addEventListener("click", openIntegrityModal);
     document.getElementById("themeBtn").addEventListener("click", () => {

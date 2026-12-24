@@ -1,0 +1,444 @@
+{
+  "schema_version": "stock_dex_curated_v1.0",
+  "updated_at": "2026-12-25",
+  "note": "Curated L1/L2/L4 baseline profiles for representative TW & US equities. Facts grounded in public official disclosures; research observations are analytical notes, not investment advice.",
+  "profiles": {
+    "tw:2330": {
+      "name_en": "Taiwan Semiconductor Manufacturing Co., Ltd. (TSMC)",
+      "aliases": ["TSMC", "台積電", "護國神山", "晶圓代工", "先進製程", "CoWoS", "2奈米", "3奈米", "AI 晶片代工"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "全球規模最大、技術領先的專業積體電路晶圓代工廠，提供 3 奈米、5 奈米與 CoWoS 先進封裝服務。居半導體產業鏈中游核心製造樞紐，終端涵蓋高效能運算（AI GPU/ASIC）、智慧型手機、車用電子與物聯網，為全球 AI 算力擴張最關鍵的晶片製造供應商。",
+      "products": ["先進製程晶圓代工（N3/N5/N2）", "CoWoS / SoIC 先進封裝", "特殊製程（車用、RF、CIS）"],
+      "supply_chain_role": "半導體產業鏈中游核心（晶圓代工與先進封裝）",
+      "end_markets": ["高效能運算與 AI 資料中心", "旗艦智慧型手機", "車用與物聯網"],
+      "extra_themes": ["先進封裝 CoWoS", "AI 晶片製造", "2奈米製程"],
+      "website": "https://www.tsmc.com",
+      "ir_url": "https://investor.tsmc.com/chinese",
+      "research_notes": {
+        "market_focus": ["AI 伺服器 GPU 與雲端自研 ASIC 對先進製程及 CoWoS 產能的結構性需求", "N2 製程量產進度與毛利率維持能力"],
+        "catalysts": ["每季法說會資本支出與 AI 營收占比展望", "CoWoS 產能倍增進度與海外廠良率爬坡"],
+        "risks": ["全球地緣政治與關稅政策變動", "海外建廠初期折舊費用對毛利率的稀釋", "雲端大廠資本支出週期放緩風險"],
+        "watch_questions": ["雲端客戶自研 ASIC 與 GPU 的先進封裝產能分配是否持續吃緊？", "N2 世代定價能力是否足以抵銷海外折舊壓力？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2345": {
+      "name_en": "Accton Technology Corporation",
+      "aliases": ["Accton", "智邦", "AI 交換器", "白牌交換器", "800G", "1.6T", "高速網通", "AI 加速卡", "資料中心交換器"],
+      "sector_visual": "networking",
+      "summary_zh": "台灣高階網通設備 ODM 龍頭，主力產品為資料中心 400G/800G 高速白牌交換器（White-box Switch）與 AI 智慧網卡／加速卡。位於雲端資料中心網路基礎設施中游製造端，核心客戶為北美超大型雲端服務商（Hyperscalers），直接受惠 AI 叢集互連頻寬升級趨勢。",
+      "products": ["400G / 800G 資料中心交換器", "AI 加速模組與 SmartNIC", "企業級網通與電信設備"],
+      "supply_chain_role": "資料中心高速網通設備 ODM 製造商",
+      "end_markets": ["北美超大型雲端資料中心", "AI 運算叢集網路", "電信與企業網路"],
+      "extra_themes": ["AI 交換器", "資料中心", "高速網通", "800G／1.6T"],
+      "website": "https://www.accton.com",
+      "ir_url": "https://www.accton.com/investor-relations/",
+      "research_notes": {
+        "market_focus": ["800G 交換器滲透率提升與 1.6T 世代導入時程", "AI 加速卡出貨動能對單月營收的貢獻"],
+        "catalysts": ["北美雲端客戶資本支出上修", "新一代 800G/1.6T 交換器放量與毛利結構優化"],
+        "risks": ["單一大客戶訂單波動與產品世代交替空窗期", "關鍵網通晶片供給交期影響出貨節奏"],
+        "watch_questions": ["AI 加速卡與 800G 交換器的毛利率組合變化如何？", "1.6T 產品認證與量產時點是否符合預期？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2382": {
+      "name_en": "Quanta Computer Inc.",
+      "aliases": ["Quanta", "廣達", "AI 伺服器", "GB200", "GB300", "機櫃組裝", "雲端伺服器", "車用電腦"],
+      "sector_visual": "ai-server",
+      "summary_zh": "全球筆電與雲端伺服器代工大廠，旗下雲達科技（QCT）深耕超大型資料中心整機櫃 AI 伺服器設計與組裝。居 AI 硬體產業鏈下游系統整合樞紐，主要客戶為北美四大雲端巨頭，同時佈局車用電子運算平台，是台灣 AI 伺服器整機櫃出貨核心代表廠。",
+      "products": ["AI 整機櫃伺服器（GPU / ASIC）", "通用型雲端伺服器", "筆記型電腦與車用運算模組"],
+      "supply_chain_role": "伺服器系統整合與整機櫃組裝（ODM Direct）",
+      "end_markets": ["北美雲端服務商資料中心", "消費與商用筆電", "電動車與自駕車"],
+      "extra_themes": ["AI 伺服器", "水冷散熱機櫃", "資料中心"],
+      "website": "https://www.quantatw.com",
+      "ir_url": "https://www.quantatw.com/Quanta/chinese/investment/ir_index.aspx",
+      "research_notes": {
+        "market_focus": ["新一代水冷 AI 整機櫃量產良率與出貨爬坡速度", "AI 伺服器占整體伺服器營收比重"],
+        "catalysts": ["月營收隨高單價機櫃出貨創新高", "非北美主權 AI 與企業級訂單拓展"],
+        "risks": ["液冷零組件缺料導致機櫃交付遞延", "高單價零組件過帳壓抑表面毛利率"],
+        "watch_questions": ["水冷機櫃組裝學習曲線是否已穩定？", "通用伺服器需求是否同步回溫？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2317": {
+      "name_en": "Hon Hai Precision Industry Co., Ltd. (Foxconn)",
+      "aliases": ["Foxconn", "鴻海", "富士康", "AI 伺服器", "GB200", "蘋果供應鏈", "電動車"],
+      "sector_visual": "ai-server",
+      "summary_zh": "全球最大電子專業製造服務（EMS）集團，業務涵蓋消費智能產品、雲端網路（AI 伺服器與機櫃垂直整合）、電腦終端與元件模組。具上游關鍵零組件（連接器、液冷模組、機殼）至下游整機櫃組裝的一條龍優勢，是全球 AI 伺服器與智慧型手機製造雙核心巨頭。",
+      "products": ["AI 伺服器與液冷整機櫃", "智慧型手機與消費電子代工", "高速連接器與電動車平台"],
+      "supply_chain_role": "全球 EMS 龍頭與 AI 伺服器垂直整合製造商",
+      "end_markets": ["雲端資料中心與 AI 基建", "全球消費電子品牌", "電動車與智慧製造"],
+      "extra_themes": ["AI 伺服器", "資料中心", "垂直整合 EMS"],
+      "website": "https://www.honhai.com",
+      "ir_url": "https://www.honhai.com/zh-tw/investor-relations",
+      "research_notes": {
+        "market_focus": ["AI 伺服器營收占比快速拉升並成為第一大成長引擎", "北美與墨西哥產能調度彈性"],
+        "catalysts": ["新一代 AI 機櫃市占率擴大", "垂直整合零組件提升雲端業務毛利"],
+        "risks": ["地緣關稅政策對跨國製造基地配置的衝擊", "消費性電子季節性需求波動"],
+        "watch_questions": ["AI 伺服器業務是否如期超越消費電子成為最大獲利動能？", "關稅變動下的美國在地製造進度如何？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2454": {
+      "name_en": "MediaTek Inc.",
+      "aliases": ["MediaTek", "聯發科", "IC 設計", "天璣", "邊緣 AI", "客製化晶片", "ASIC", "Wi-Fi 7"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "全球領先的無晶圓廠 IC 設計公司，產品橫跨旗艦 5G 智慧型手機晶片（天璣系列）、Wi-Fi 7 網通晶片、智慧電視與車用座艙晶片，並積極切入雲端資料中心客製化 AI 晶片（ASIC）與邊緣 AI 運算領域，位於半導體產業鏈上游晶片設計端。",
+      "products": ["旗艦與主流手機 SoC（Dimensity）", "資料中心客製化 ASIC", "Wi-Fi 7 / 網通與車用座艙晶片"],
+      "supply_chain_role": "半導體上游 IC 設計龍頭",
+      "end_markets": ["全球智慧型手機品牌", "雲端資料中心 ASIC", "寬頻網通與智慧車"],
+      "extra_themes": ["IC 設計", "雲端 ASIC", "邊緣 AI", "Wi-Fi 7"],
+      "website": "https://www.mediatek.tw",
+      "ir_url": "https://corp.mediatek.tw/investor-relations",
+      "research_notes": {
+        "market_focus": ["雲端客製化 ASIC 專案量產時間表與營收貢獻", "旗艦手機晶片市占率與平均售價提升"],
+        "catalysts": ["資料中心 ASIC 設計定案（Tape-out）與量產放量", "AI 手機換機潮帶動旗艦晶片出貨"],
+        "risks": ["先進製程晶圓代工成本上升壓縮毛利", "高通等競爭對手在旗艦與中階市場的價格競爭"],
+        "watch_questions": ["雲端 ASIC 業務是否如期達成多億美元營收里程碑？", "旗艦晶片毛利率能否維持高檔？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:3017": {
+      "name_en": "Asia Vital Components Co., Ltd. (AVC)",
+      "aliases": ["AVC", "奇鋐", "散熱", "水冷散熱", "液冷", "水冷板", "CDU", "AI 伺服器散熱"],
+      "sector_visual": "ai-server",
+      "summary_zh": "全球伺服器散熱解決方案領導廠商，提供 3D VC 氣冷模組、水冷板（Cold Plate）、分歧管（Manifold）、快接頭與機櫃級液冷系統（CDU）。居 AI 伺服器熱管理關鍵零組件上游，隨 AI 晶片功耗突破千瓦，直接受惠氣冷轉液冷的規格大升級。",
+      "products": ["伺服器水冷板與液冷模組", "3D VC 氣冷散熱模組", "散熱風扇與機殼整合"],
+      "supply_chain_role": "AI 伺服器熱管理與液冷關鍵零組件供應商",
+      "end_markets": ["AI 伺服器與雲端資料中心", "網通交換器", "消費性電子"],
+      "extra_themes": ["水冷散熱", "AI 伺服器", "資料中心"],
+      "website": "https://www.avc.com.tw",
+      "ir_url": "https://www.avc.com.tw/zh-tw/investor",
+      "research_notes": {
+        "market_focus": ["液冷散熱滲透率提升帶動單機散熱產值倍增", "越南廠產能擴張與客戶認證進度"],
+        "catalysts": ["新一代高功耗 AI 晶片全面導入液冷架構", "ASIC 伺服器同步採用水冷散熱"],
+        "risks": ["同業切入水冷板供應鏈引發的毛利競爭", "客戶機櫃出貨時程遞延影響拉貨節奏"],
+        "watch_questions": ["水冷產品占整體營收比重與毛利率變化？", "快接頭與分歧管自製率是否持續提高？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2383": {
+      "name_en": "Elite Material Co., Ltd. (EMC)",
+      "aliases": ["EMC", "台光電", "CCL", "銅箔基板", "高頻高速材料", "M8", "AI 伺服器材料", "800G"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "全球高階無鹵與低損耗銅箔基板（CCL）龍頭，主力產品廣泛用於 AI 伺服器 GPU 載板／UBB、800G 高速交換器與低軌衛星地面設備。位於 PCB 產業鏈上游關鍵材料端，受惠高速傳輸規格由 M7 升級至 M8/M9 所帶來的單價與技術門檻提升。",
+      "products": ["高頻高速低損耗銅箔基板（M7/M8）", "無鹵環保基材", "黏合片（Prepreg）"],
+      "supply_chain_role": "PCB 上游高階銅箔基板關鍵材料廠",
+      "end_markets": ["AI 伺服器與雲端交換器", "低軌衛星通訊", "高階智慧型手機"],
+      "extra_themes": ["銅箔基板 CCL", "AI 伺服器", "800G／1.6T", "低軌衛星"],
+      "website": "https://www.emctw.com",
+      "ir_url": "https://www.emctw.com/zh-tw/investors",
+      "research_notes": {
+        "market_focus": ["AI 伺服器與 800G 交換器高階 M8 材料市占率", "全球新產能開出後的稼動率表現"],
+        "catalysts": ["新一代 AI 平台與 1.6T 交換器導入更高階材料", "雲端自研 ASIC 伺服器訂單放量"],
+        "risks": ["高階玻纖布與銅箔原料價格波動", "同業通過高階認證後的份額分食"],
+        "watch_questions": ["基礎設施（AI＋網通）營收占比是否續創新高？", "馬來西亞與兩岸擴產進度是否如期？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:2395": {
+      "name_en": "Advantech Co., Ltd.",
+      "aliases": ["Advantech", "研華", "工業電腦", "IPC", "邊緣 AI", "Edge AI", "工業物聯網", "自動化"],
+      "sector_visual": "industrial-ipc",
+      "summary_zh": "全球工業電腦（IPC）與嵌入式系統市占率龍頭，專注工業物聯網、邊緣 AI 運算平台、智慧工廠自動化與醫療嵌入式系統。位於工業自動化與邊緣運算中游系統端，透過軟硬整合平台協助製造、能源與醫療客戶落地邊緣 AI 應用。",
+      "products": ["工業電腦與嵌入式運算平台", "邊緣 AI 推論伺服器與模組", "工業物聯網與自動化控制系統"],
+      "supply_chain_role": "全球工業電腦與邊緣 AI 系統品牌龍頭",
+      "end_markets": ["智慧製造與工廠自動化", "智慧醫療與能源基建", "交通與零售邊緣運算"],
+      "extra_themes": ["工業電腦", "邊緣 AI", "機器人與自動化"],
+      "website": "https://www.advantech.com",
+      "ir_url": "https://www.advantech.com/zh-tw/about/investor-relations",
+      "research_notes": {
+        "market_focus": ["全球製造業庫存去化後的 BB Ratio（接單出貨比）回升趨勢", "邊緣 AI 專案從概念驗證轉入量產的進度"],
+        "catalysts": ["歐美與中國自動化資本支出回溫", "與晶片大廠合作推出邊緣 AI 機器人與視覺平台"],
+        "risks": ["全球製造業 PMI 復甦不如預期", "區域匯率與關稅成本波動"],
+        "watch_questions": ["北美與歐洲接單動能是否連續季度改善？", "邊緣 AI 相關營收占比的成長速度？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:3491": {
+      "name_en": "Universal Microwave Technology, Inc. (UMT)",
+      "aliases": ["UMT", "昇達科", "低軌衛星", "LEO", "衛星通訊", "微波元件", "毫米波"],
+      "sector_visual": "satellite",
+      "summary_zh": "台灣微波與毫米波被動元件專業製造廠，近年成功切入全球主要低軌衛星（LEO）營運商供應鏈，提供衛星酬載、地面閘道器與用戶端高頻濾波器、雙工器與天線陣列元件。居衛星通訊上游射頻關鍵元件端，為台股低軌衛星純度最高的代表廠之一。",
+      "products": ["低軌衛星微波／毫米波被動元件", "地面站閘道器射頻模組", "5G 行動回傳網路微波元件"],
+      "supply_chain_role": "低軌衛星通訊上游射頻與微波關鍵元件廠",
+      "end_markets": ["低軌衛星太空與地面通訊", "電信微波回傳網路", "國防與雷達應用"],
+      "extra_themes": ["低軌衛星", "衛星通訊", "太空科技"],
+      "website": "https://www.umt-tw.com",
+      "ir_url": "https://www.umt-tw.com/tw/investor.html",
+      "research_notes": {
+        "market_focus": ["低軌衛星營收占比持續墊高並推升整體毛利率", "主要衛星客戶發射頻率與二代衛星規格升級"],
+        "catalysts": ["低軌衛星新客戶（如 Kuiper 等）進入量產拉貨期", "東南亞與台灣擴產產能開出"],
+        "risks": ["單一或少數衛星營運商發射排程遞延", "客戶認證與交期集中導致月營收波動"],
+        "watch_questions": ["低軌衛星在手訂單能見度與毛利率水準？", "多客戶分散效益何時顯著放大？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:6285": {
+      "name_en": "Wistron NeWeb Corporation (WNC)",
+      "aliases": ["WNC", "啟碁", "低軌衛星", "網通", "Wi-Fi 7", "車用雷達", "5G FWA"],
+      "sector_visual": "satellite",
+      "summary_zh": "緯創集團旗下無線通訊大廠，主力產品涵蓋低軌衛星用戶端路由器與天線、5G FWA 固網無線接取、Wi-Fi 7 企業網通及車用電子模組。位於網通與低軌衛星地面設備中游系統製造端，兼具電信營運商、低軌衛星與車用三大成長支柱。",
+      "products": ["低軌衛星地面接收與路由器設備", "企業與電信 Wi-Fi 7 / 5G FWA 設備", "車用連網與 ADAS 雷達模組"],
+      "supply_chain_role": "無線通訊與低軌衛星地面設備 ODM 製造商",
+      "end_markets": ["低軌衛星寬頻用戶", "北美電信與企業網通", "全球汽車電子"],
+      "extra_themes": ["低軌衛星", "高速網通", "Wi-Fi 7", "車用電子"],
+      "website": "https://www.wnc.com.tw",
+      "ir_url": "https://www.wnc.com.tw/index.php?action=investors",
+      "research_notes": {
+        "market_focus": ["低軌衛星用戶數成長帶動地面終端出貨", "800G 交換器與企業網通庫存去化後的復甦"],
+        "catalysts": ["北美電信商 5G FWA 與 Wi-Fi 7 換機潮", "高階網通產品比重提升改善毛利"],
+        "risks": ["北美電信資本支出放緩", "越南與墨西哥廠初期運作成本影響獲利率"],
+        "watch_questions": ["企業網通與車用業務營收是否同步重回成長？", "低軌衛星訂單占比與毛利貢獻？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:3131": {
+      "name_en": "Scientech Corporation",
+      "aliases": ["Scientech", "弘塑", "CoWoS", "先進封裝設備", "濕製程設備", "半導體設備"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "台灣半導體濕製程設備與化學品供應商，主力自製設備包含先進封裝所需的單晶圓酸槽、去光阻與清洗機台，並代理國際量測設備。居半導體先進封裝（CoWoS / SoIC）上游設備關鍵供應商，深度受惠晶圓代工龍頭擴充先進封裝產能。",
+      "products": ["先進封裝濕製程清洗與蝕刻設備", "半導體特用化學品", "國際半導體量測設備代理"],
+      "supply_chain_role": "半導體先進封裝上游設備與材料供應商",
+      "end_markets": ["晶圓代工先進封裝廠", "封測大廠（OSAT）"],
+      "extra_themes": ["先進封裝 CoWoS", "半導體設備"],
+      "website": "https://www.scientech.com.tw",
+      "ir_url": "https://www.scientech.com.tw/tw/investor",
+      "research_notes": {
+        "market_focus": ["晶圓代工與封測廠 CoWoS 擴產排程與設備交機認列進度", "自製高毛利設備營收占比"],
+        "catalysts": ["新廠產能開出消化積壓訂單", "切入次世代面板級封裝（FOPLP）與 SoIC 設備"],
+        "risks": ["客戶資本支出節奏放緩或裝機驗收遞延", "設備驗收認列造成單月營收波動"],
+        "watch_questions": ["新廠完工後的年交機產能提升幅度？", "面板級封裝與海外客戶訂單進展？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "tw:6669": {
+      "name_en": "Wiwynn Corporation",
+      "aliases": ["Wiwynn", "緯穎", "AI 伺服器", "ASIC 伺服器", "雲端資料中心", "白牌伺服器"],
+      "sector_visual": "ai-server",
+      "summary_zh": "緯創集團旗下專注超大型資料中心（Hyperscale）的純雲端伺服器大廠，採 ODM Direct 模式直接服務北美雲端巨頭，在客製化 ASIC AI 伺服器與 GPU 整機櫃具備深厚市占。居 AI 資料中心硬體核心組裝端，營收純度幾乎 100% 來自雲端伺服器。",
+      "products": ["客製化 ASIC AI 伺服器", "GPU 整機櫃 AI 伺服器", "超大型資料中心儲存與液冷機櫃"],
+      "supply_chain_role": "超大型資料中心純雲端伺服器 ODM Direct 龍頭",
+      "end_markets": ["北美超大型雲端服務商（Hyperscalers）", "AI 資料中心基建"],
+      "extra_themes": ["AI 伺服器", "雲端 ASIC", "水冷散熱", "資料中心"],
+      "website": "https://www.wiwynn.com",
+      "ir_url": "https://www.wiwynn.com/zh/investors",
+      "research_notes": {
+        "market_focus": ["北美雲端大廠自研 ASIC 伺服器放量與 GPU 新平台導入", "中東與主權 AI 新客戶拓展"],
+        "catalysts": ["大客戶新一代 ASIC 訓練／推論晶片進入大規模部署", "墨西哥與美國組裝產能調度就緒"],
+        "risks": ["客戶集中度高（前幾大雲端巨頭占比極高）", "關稅政策與高單價零件過帳對毛利率的影響"],
+        "watch_questions": ["AI 伺服器占總營收比重是否持續創高？", "通用伺服器換機需求是否提供額外支撐？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:NVDA": {
+      "name_en": "NVIDIA Corporation",
+      "aliases": ["NVIDIA", "輝達", "AI 晶片", "GPU", "Blackwell", "CUDA", "資料中心", "AI 伺服器", "自動駕駛"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "全球 AI 加速運算與 GPU 絕對龍頭，透過 GPU 晶片、NVLink 高速互連、InfiniBand/Spectrum-X 網路與 CUDA 軟體生態構築全端 AI 平台。居全球 AI 產業鏈核心上游算力中樞，終端涵蓋超大型雲端資料中心、主權 AI、企業 AI 與機器人／自駕運算。",
+      "products": ["資料中心 AI GPU 與機櫃架構（Hopper / Blackwell / Rubin）", "CUDA 與 NIM 企業 AI 軟體平台", "高速網路（InfiniBand / Spectrum-X）與消費級 GPU"],
+      "supply_chain_role": "AI 加速運算晶片與全端軟體生態核心上游",
+      "end_markets": ["全球雲端資料中心", "主權 AI 與企業級 AI", "遊戲、專業視覺與機器人／自駕"],
+      "extra_themes": ["AI 晶片", "資料中心", "高速網通", "機器人與自駕"],
+      "website": "https://www.nvidia.com",
+      "ir_url": "https://investor.nvidia.com",
+      "research_notes": {
+        "market_focus": ["新一代機櫃架構量產爬坡、毛利率區間與超大型雲端客戶資本支出延續性", "AI 推論需求從訓練端擴散的成長曲線"],
+        "catalysts": ["每季資料中心營收與指引超預期", "新世代晶片與 Spectrum-X 乙太網滲透率提升"],
+        "risks": ["出口管制政策變動", "雲端巨頭自研 ASIC 長期分食推論市占", "AI 投資回報率（ROI）檢驗引發的估值波動"],
+        "watch_questions": ["推論工作負載需求是否持續推升算力需求？", "資料中心毛利率在新平台量產後能否回穩？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:PLTR": {
+      "name_en": "Palantir Technologies Inc.",
+      "aliases": ["Palantir", "帕蘭泰爾", "企業 AI", "AIP", "國防科技", "資料分析", "Foundry", "Gotham", "軍工軟體"],
+      "sector_visual": "defense",
+      "summary_zh": "專精大規模資料整合與決策 AI 軟體平台的美股企業，旗下涵蓋政府與國防用的 Gotham、商業企業用的 Foundry 以及生成式 AI 落地平台 AIP。位於企業 AI 與國防科技軟體應用層，透過本體論（Ontology）架構將 AI 模型直接串接至組織營運與戰場決策。",
+      "products": ["AIP（Artificial Intelligence Platform）企業 AI 平台", "Gotham 國防與情報決策系統", "Foundry 企業營運資料平台"],
+      "supply_chain_role": "企業級 AI 應用軟體與國防決策平台供應商",
+      "end_markets": ["美國及盟國國防與政府情報機構", "大型商業企業（製造、醫療、金融、能源）"],
+      "extra_themes": ["企業 AI", "國防科技", "資料分析"],
+      "website": "https://www.palantir.com",
+      "ir_url": "https://investors.palantir.com",
+      "research_notes": {
+        "market_focus": ["美國商業客戶數與 AIP Bootcamp 轉換率增速", "美國國防部大型合約續約與新專案規模"],
+        "catalysts": ["美國商業營收維持高雙位數成長且營益率擴張", "國防 AI 現代化預算加速落地"],
+        "risks": ["高估值倍數對成長放緩極為敏感", "政府採購週期與預算審批延遲"],
+        "watch_questions": ["商業客戶淨留存率（NDR）與合約總價值（TCV）是否持續加速？", "國際商業市場滲透率能否跟上美國市場？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:AVGO": {
+      "name_en": "Broadcom Inc.",
+      "aliases": ["Broadcom", "博通", "ASIC", "AI 交換器", "客製化晶片", "高速網通", "VMware", "Tomahawk"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "全球半導體與基礎設施軟體巨頭，半導體業務稱霸資料中心高速乙太網交換晶片（Tomahawk/Jericho）與超大型雲端客製化 AI 晶片（XPU/ASIC），軟體業務則以 VMware 私有雲平台為核心。位於 AI 客製化算力與資料中心網路晶片雙核心上游。",
+      "products": ["客製化 AI 加速器（XPU / ASIC）", "資料中心高速乙太網交換與光電晶片", "VMware 基礎設施與資安軟體"],
+      "supply_chain_role": "AI 客製化晶片（ASIC）與資料中心網路晶片上游龍頭",
+      "end_markets": ["超大型雲端服務商 AI 叢集", "資料中心網路設備廠", "全球大型企業私有雲"],
+      "extra_themes": ["雲端 ASIC", "AI 交換器", "高速網通", "資料中心"],
+      "website": "https://www.broadcom.com",
+      "ir_url": "https://investors.broadcom.com",
+      "research_notes": {
+        "market_focus": ["超大型雲端客戶客製化 XPU 長期潛在市場規模（SAM）與新客戶導入進度", "乙太網在 AI 後端網路對 InfiniBand 的替代速度"],
+        "catalysts": ["新雲端巨頭 ASIC 專案量產放量", "VMware 訂閱轉換推升自由現金流"],
+        "risks": ["客製化晶片客戶集中度高且毛利低於標準晶片", "高併購負債與整合節奏"],
+        "watch_questions": ["AI 相關半導體營收占比與成長指引是否持續上修？", "800G/1.6T 乙太網交換晶片出貨動能？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:ANET": {
+      "name_en": "Arista Networks, Inc.",
+      "aliases": ["Arista", "AI 交換器", "高速網通", "800G", "資料中心交換器", "乙太網"],
+      "sector_visual": "networking",
+      "summary_zh": "全球雲端資料中心高速乙太網交換器領導品牌，以可程式化 EOS 作業系統結合高密度 400G/800G 硬體平台著稱。居 AI 叢集乙太網互連關鍵設備端，主要客戶為 Microsoft、Meta 等超大型雲端巨頭，是乙太網切入 AI 後端網路的核心受惠者。",
+      "products": ["400G / 800G 雲端與 AI 資料中心交換器", "EOS 網路作業系統與 CloudVision 管理平台", "企業園區網路設備"],
+      "supply_chain_role": "雲端與 AI 資料中心高速乙太網交換器品牌龍頭",
+      "end_markets": ["超大型雲端服務商（Cloud Titans）", "大型金融與企業資料中心"],
+      "extra_themes": ["AI 交換器", "高速網通", "資料中心", "800G／1.6T"],
+      "website": "https://www.arista.com",
+      "ir_url": "https://investors.arista.com",
+      "research_notes": {
+        "market_focus": ["AI 後端乙太網叢集從試點轉為大規模部署的營收認列", "白牌交換器與輝達 Spectrum-X 的競爭動態"],
+        "catalysts": ["超大型雲端客戶擴大 800G AI 乙太網採購", "企業園區與 AI 推論網路市占提升"],
+        "risks": ["前兩大雲端客戶營收占比高", "來自 Spectrum-X 與白牌 ODM 的雙向競爭"],
+        "watch_questions": ["AI 網路相關營收目標是否持續上調？", "毛利率在雲端大單放量下能否守住高檔？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:CRWD": {
+      "name_en": "CrowdStrike Holdings, Inc.",
+      "aliases": ["CrowdStrike", "資安", "資訊安全", "端點防護", "雲端資安", "Falcon", "Cybersecurity"],
+      "sector_visual": "cybersecurity",
+      "summary_zh": "全球雲端原生資訊安全領導廠商，核心 Falcon 單一代理平台整合端點偵測與回應（EDR）、雲端工作負載防護、身分安全與 AI 安全營運（SIEM）。位於資安軟體平台層，受惠企業整合零散資安工具與防禦 AI 驅動網路攻擊的長期需求。",
+      "products": ["Falcon 雲端原生端點與工作負載防護平台", "Next-Gen SIEM 與身分威脅防護", "Charlotte AI 安全營運助理"],
+      "supply_chain_role": "雲端原生企業資訊安全平台龍頭",
+      "end_markets": ["全球大型企業與跨國機構", "政府與關鍵基礎設施"],
+      "extra_themes": ["資訊安全", "企業 AI", "雲端軟體"],
+      "website": "https://www.crowdstrike.com",
+      "ir_url": "https://ir.crowdstrike.com",
+      "research_notes": {
+        "market_focus": ["年度經常性收入（ARR）淨新增動能與 Falcon Flex 模組整合滲透率", "Next-Gen SIEM 與雲端資安新模組成長速度"],
+        "catalysts": ["企業將多套舊資安工具整併至單一 Falcon 平台", "AI 驅動資安自動化需求擴張"],
+        "risks": ["與 Microsoft Defender、Palo Alto 的平台整併競爭", "軟體服務穩定性與企業 IT 預算審批趨嚴"],
+        "watch_questions": ["淨新增 ARR 是否重回加速軌跡？", "多模組（6+ 模組）客戶占比是否持續提升？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:PANW": {
+      "name_en": "Palo Alto Networks, Inc.",
+      "aliases": ["Palo Alto", "資安", "資訊安全", "防火牆", "零信任", "SASE", "Cybersecurity"],
+      "sector_visual": "cybersecurity",
+      "summary_zh": "全球市值與營收規模領先的綜合型資訊安全巨頭，橫跨次世代防火牆（網路安全）、Prisma 雲端安全與 SASE 零信任網路，以及 Cortex AI 自動化安全營運中心。透過「平台化（Platformization）」策略推動大型企業將全套資安架構集中採購。",
+      "products": ["次世代防火牆與 Prisma SASE 零信任網路", "Prisma Cloud 雲端原生應用防護", "Cortex XSIAM AI 安全營運平台"],
+      "supply_chain_role": "全端企業資訊安全平台龍頭",
+      "end_markets": ["全球 Fortune 500 企業", "政府機關與電信營運商"],
+      "extra_themes": ["資訊安全", "雲端軟體", "企業 AI"],
+      "website": "https://www.paloaltonetworks.com",
+      "ir_url": "https://investors.paloaltonetworks.com",
+      "research_notes": {
+        "market_focus": ["次世代資安（NGS）ARR 成長率與大型平台化合約簽署數量", "剩餘履約義務（RPO）與自由現金流利潤率"],
+        "catalysts": ["大型企業加速汰換舊式防火牆與 SIEM", "AI 安全（AI Runtime Security）新產品商業化"],
+        "risks": ["平台化促銷期對短期帳單增速的壓抑", "跨領域資安龍頭間的激烈價格與功能競爭"],
+        "watch_questions": ["平台化客戶數成長是否如期轉化為長期 ARR 複利？", "Cortex XSIAM 的大型替換案動能如何？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:VRT": {
+      "name_en": "Vertiv Holdings Co",
+      "aliases": ["Vertiv", "維諦", "資料中心電力", "水冷散熱", "液冷", "UPS", "AI 電力基建"],
+      "sector_visual": "energy",
+      "summary_zh": "全球資料中心關鍵電力與熱管理基礎設施龍頭，提供不斷電系統（UPS）、配電管理、精密空調與高密度 AI 機櫃液冷系統（CDU）。居 AI 資料中心機電與散熱基建核心供應商，隨單機櫃功耗倍增，成為 AI 電力與冷卻升級潮最直接的受惠者之一。",
+      "products": ["資料中心高壓配電與 UPS 電力系統", "AI 機櫃液冷分配單元（CDU）與熱管理", "預製模組化資料中心與維運服務"],
+      "supply_chain_role": "資料中心電力與液冷熱管理基礎設施龍頭",
+      "end_markets": ["超大型雲端與託管資料中心", "電信網路與商業基建"],
+      "extra_themes": ["AI 電力基建", "水冷散熱", "資料中心"],
+      "website": "https://www.vertiv.com",
+      "ir_url": "https://investors.vertiv.com",
+      "research_notes": {
+        "market_focus": ["有機訂單增速、積壓訂單（Backlog）能見度與營益率擴張", "與晶片大廠合作的高密度液冷參考設計落地"],
+        "catalysts": ["全球資料中心新建與既有場館液冷改裝需求爆發", "800V 高壓直流等次世代供電架構導入"],
+        "risks": ["資料中心電力併網延遲導致專案交付遞延", "原物料與供應鏈產能瓶頸"],
+        "watch_questions": ["訂單出貨比（Book-to-Bill）是否維持在 1.0 以上？", "液冷業務占比與毛利率貢獻度？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:RKLB": {
+      "name_en": "Rocket Lab Corporation",
+      "aliases": ["Rocket Lab", "低軌衛星", "火箭發射", "太空科技", "Neutron", "Electron", "國防航太"],
+      "sector_visual": "satellite",
+      "summary_zh": "全球商業小型運載火箭（Electron）發射次數僅次於 SpaceX 的端對端太空系統公司，業務涵蓋火箭發射服務、衛星製造與太空元件（太陽能板、反作用輪、星載軟體），並正推進中型可重複使用火箭 Neutron 研發，兼具低軌衛星基建與國防太空題材。",
+      "products": ["Electron 小型軌道運載火箭發射服務", "Neutron 中型可重複使用火箭（開發中）", "端對端衛星設計製造與太空系統元件"],
+      "supply_chain_role": "商業太空發射與衛星系統整合商",
+      "end_markets": ["商業低軌衛星星座營運商", "美國國防部、NASA 與政府太空機構"],
+      "extra_themes": ["低軌衛星", "太空科技", "國防科技"],
+      "website": "https://www.rocketlabusa.com",
+      "ir_url": "https://investors.rocketlabusa.com",
+      "research_notes": {
+        "market_focus": ["Neutron 中型火箭研發與首飛時程", "太空系統（Space Systems）業務高毛利積壓訂單成長"],
+        "catalysts": ["大型國防部衛星合約入帳", "Neutron 引擎測試與首飛里程碑達成"],
+        "risks": ["火箭研發進度延宕或發射失敗風險", "高資本支出階段的現金消耗與股權稀釋"],
+        "watch_questions": ["Neutron 首飛進度與商業合約簽署情況？", "整體毛利率何時隨發射頻率提高而轉正獲利？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:ASTS": {
+      "name_en": "AST SpaceMobile, Inc.",
+      "aliases": ["AST SpaceMobile", "低軌衛星", "衛星直連手機", "太空通訊", "Direct-to-Cell"],
+      "sector_visual": "satellite",
+      "summary_zh": "致力建置全球首座太空行動寬頻網路的低軌衛星公司，透過大型相控陣列低軌衛星（BlueBird）讓一般未改裝智慧型手機直接連上 4G/5G 衛星訊號。採與 AT&T、Verizon、Vodafone 等全球電信商合作分成模式，屬高波動、高題材性的低軌衛星直連通訊代表股。",
+      "products": ["BlueBird 低軌通訊衛星星座", "手機直連衛星（Direct-to-Device）寬頻服務"],
+      "supply_chain_role": "低軌衛星太空行動寬頻營運商",
+      "end_markets": ["全球行動電信營運商與偏遠地區用戶", "政府與急難通訊"],
+      "extra_themes": ["低軌衛星", "衛星通訊", "太空科技"],
+      "website": "https://ast-science.com",
+      "ir_url": "https://investors.ast-science.com",
+      "research_notes": {
+        "market_focus": ["BlueBird 衛星量產速度、發射排程與商業開通進度", "電信合作夥伴預付款與監管頻譜核准進展"],
+        "catalysts": ["多批商業衛星成功入軌並啟動收費服務", "政府與國防通訊合約拓展"],
+        "risks": ["前期衛星製造與發射資本需求龐大，具融資稀釋風險", "面臨 Starlink Direct-to-Cell 強烈競爭"],
+        "watch_questions": ["每月衛星量產與發射節奏是否如期達標？", "商業化初期的實際用戶付費轉換率如何？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:LMT": {
+      "name_en": "Lockheed Martin Corporation",
+      "aliases": ["Lockheed Martin", "洛克希德馬丁", "國防科技", "軍工", "F-35", "飛彈防禦", "航太國防"],
+      "sector_visual": "defense",
+      "summary_zh": "全球規模最大的國防與航太主承包商，核心業務分為航太（F-35 戰機）、飛彈與射控系統（愛國者 PAC-3、海馬士）、旋翼與任務系統及太空防禦。居全球國防科技產業鏈核心主承包商地位，長期訂單能見度高且受各國國防現代化預算驅動。",
+      "products": ["F-35 隱形戰機與航太系統", "飛彈防禦與精準打擊系統（PAC-3 / HIMARS）", "太空預警衛星與國防感測系統"],
+      "supply_chain_role": "全球國防航太主承包商（Prime Contractor）",
+      "end_markets": ["美國國防部", "北約與盟國政府國防採購"],
+      "extra_themes": ["國防科技", "航太軍工", "太空科技"],
+      "website": "https://www.lockheedmartin.com",
+      "ir_url": "https://investors.lockheedmartin.com",
+      "research_notes": {
+        "market_focus": ["創紀錄的積壓訂單（Backlog）轉化為營收的速度", "F-35 TR-3 軟體升級與交付節奏"],
+        "catalysts": ["盟國飛彈防禦與彈藥補庫存長約", "國防 AI 與太空感測新世代標案"],
+        "risks": ["固定價格國防合約的成本超支與提列損失", "美國國防預算審查與無人化新創軍工競爭"],
+        "watch_questions": ["飛彈與射控部門（MFC）產能擴充能否順利帶動成長？", "自由現金流與庫藏股／股利回饋是否維持穩定？"],
+        "updated_at": "2026-12-25"
+      }
+    },
+    "us:TSM": {
+      "name_en": "Taiwan Semiconductor Manufacturing Company Limited (ADR)",
+      "aliases": ["TSMC", "台積電 ADR", "晶圓代工", "先進製程", "CoWoS", "AI 晶片"],
+      "sector_visual": "semiconductor",
+      "summary_zh": "台灣積體電路製造股份有限公司（2330.TW）於紐約證交所掛牌之美國存託憑證（ADR，每單位表彰 5 股台股普通股）。為全球先進製程晶圓代工與 CoWoS 先進封裝核心龍頭，美股市場直接投資全球 AI 晶片製造中樞的主要標的。",
+      "products": ["先進製程晶圓代工（N3/N5/N2）", "CoWoS / SoIC 先進封裝", "高效能運算與行動晶片製造"],
+      "supply_chain_role": "半導體產業鏈中游核心（晶圓代工與先進封裝）",
+      "end_markets": ["全球 AI 資料中心與雲端晶片客戶", "智慧型手機與車用電子"],
+      "extra_themes": ["先進封裝 CoWoS", "AI 晶片製造", "半導體"],
+      "website": "https://www.tsmc.com",
+      "ir_url": "https://investor.tsmc.com/english",
+      "research_notes": {
+        "market_focus": ["美股 AI 科技權值資本支出動向與 TSM ADR 對台股現貨溢價變化", "先進製程與 CoWoS 產能擴充進度"],
+        "catalysts": ["月營收與季法說會上修全年美元營收成長率", "北美客戶擴大先進製程與美國廠下單"],
+        "risks": ["地緣政治與半導體關稅不確定性", "ADR 溢價擴大後的均值回歸波動"],
+        "watch_questions": ["ADR 與台股普通股溢價幅度是否處於歷史極端區間？", "美國亞利桑那廠量產毛利率影響？"],
+        "updated_at": "2026-12-25"
+      }
+    }
+  }
+}

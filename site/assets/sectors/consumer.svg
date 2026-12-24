@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="CONSUMER & RETAIL ECOSYSTEM">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141522"/>
+      <stop offset="100%" stop-color="#26233C"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F472B6" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#F472B6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="200" fill="url(#bg)"/>
+  <circle cx="485" cy="100" r="140" fill="url(#glow)" opacity="0.45"/>
+  
+      <g transform="translate(485,102)" fill="none" stroke="#F472B6" stroke-width="1.6" opacity="0.8">
+        <circle r="54" stroke-dasharray="6 5" opacity="0.5"/>
+        <rect x="-32" y="-18" width="64" height="50" rx="7" fill="#2A1C35" fill-opacity="0.6"/>
+        <path d="M-16 -18 V-26 C-16 -36 16 -36 16 -26 V-18" stroke="#F9A8D4" stroke-width="2"/>
+      </g>
+    
+  <text x="24" y="34" fill="#F472B6" font-family="Inter, sans-serif" font-size="11" font-weight="600" letter-spacing="1.6" opacity="0.85">CONSUMER & RETAIL ECOSYSTEM</text>
+</svg>
