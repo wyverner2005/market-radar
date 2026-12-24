@@ -23,7 +23,7 @@ window.MRCharts = (function () {
     if (tzPref === "Asia/Taipei") return "Asia/Taipei";
     if (tzPref === "America/New_York") return "America/New_York";
     if (tzPref === "UTC") return "UTC";
-    if (tzPref === "EXCHANGE") return market === "tw" ? "Asia/Taipei" : "America/New_York";
+    if (tzPref === "EXCHANGE") return market === "tw" ? "Asia/Taipei" : market === "crypto" ? "UTC" : "America/New_York";
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Taipei";
     } catch (_) {
@@ -66,8 +66,10 @@ window.MRCharts = (function () {
   /**
    * Determine exchange session (盤前 / 盤中 / 盤後) strictly in exchange IANA timezone.
    * Ensures US DST (EDT/EST) and cross-midnight Taiwan viewing are always accurate.
+   * Crypto perpetuals trade 24/7 so always return regular session.
    */
   function detectSessionTag(epochSec, market) {
+    if (market === "crypto") return "盤中";
     const exTz = market === "tw" ? "Asia/Taipei" : "America/New_York";
     try {
       const parts = new Intl.DateTimeFormat("en-US", {
@@ -244,10 +246,36 @@ window.MRCharts = (function () {
     return buckets;
   }
 
+  function aggregate1HFrom30M(m30Candles) {
+    if (!m30Candles.length) return [];
+    const buckets = [];
+    let curKey = null;
+    let cur = null;
+    for (const c of m30Candles) {
+      const key = Math.floor(c.time / 3600000);
+      if (key !== curKey) {
+        if (cur) buckets.push(cur);
+        curKey = key;
+        cur = { ...c };
+      } else {
+        cur.high = Math.max(cur.high, c.high);
+        cur.low = Math.min(cur.low, c.low);
+        cur.close = c.close;
+        cur.volume += c.volume;
+        cur.quoteVolume += c.quoteVolume;
+      }
+    }
+    if (cur) buckets.push(cur);
+    return buckets;
+  }
+
   function getCandlesForTF(rawChartObj, tf, market) {
     if (!rawChartObj) return { candles: [], supported: true };
-    if (tf === "15m" || tf === "30m") {
-      return { candles: [], supported: false, reason: `${tf.toUpperCase()} 資料未收錄於每日收盤快照` };
+    if (tf === "15m") {
+      return { candles: [], supported: false, reason: "15M 資料未收錄於快照" };
+    }
+    if (tf === "30m" && !rawChartObj.m30) {
+      return { candles: [], supported: false, reason: "30M 資料僅收錄於加密永續合約市場" };
     }
     if (!rawChartObj._cache) rawChartObj._cache = {};
     if (rawChartObj._cache[tf]) return { candles: rawChartObj._cache[tf], supported: true };
@@ -258,11 +286,22 @@ window.MRCharts = (function () {
     } else if (tf === "1w") {
       const d1 = rawChartObj._cache["1d"] || (rawChartObj._cache["1d"] = normalizeDaily(rawChartObj.d1));
       res = aggregateWeekly(d1);
+    } else if (tf === "30m") {
+      res = normalizeHourly(rawChartObj.m30);
     } else if (tf === "1h") {
-      res = normalizeHourly(rawChartObj.h1);
+      if (rawChartObj.h1) {
+        res = normalizeHourly(rawChartObj.h1);
+      } else if (rawChartObj.m30) {
+        const m30 = rawChartObj._cache["30m"] || (rawChartObj._cache["30m"] = normalizeHourly(rawChartObj.m30));
+        res = aggregate1HFrom30M(m30);
+      }
     } else if (tf === "4h") {
-      const h1 = rawChartObj._cache["1h"] || (rawChartObj._cache["1h"] = normalizeHourly(rawChartObj.h1));
-      res = aggregate4H(h1, market);
+      if (rawChartObj.h4) {
+        res = normalizeHourly(rawChartObj.h4);
+      } else {
+        const h1 = rawChartObj._cache["1h"] || (rawChartObj._cache["1h"] = normalizeHourly(rawChartObj.h1));
+        res = aggregate4H(h1, market);
+      }
     }
     rawChartObj._cache[tf] = res;
     return { candles: res, supported: true };
@@ -296,6 +335,7 @@ window.MRCharts = (function () {
   }
 
   function getVolMAPeriod(tf, market) {
+    if (market === "crypto") return 20;
     if (market === "tw") return tf === "1h" ? 5 : tf === "4h" ? 10 : 20;
     return tf === "1h" ? 7 : tf === "4h" ? 10 : 20;
   }
@@ -304,9 +344,11 @@ window.MRCharts = (function () {
     if (!Number.isFinite(p)) return "--";
     const abs = Math.abs(p);
     if (abs >= 1000) return p.toFixed(1);
-    if (abs >= 100) return p.toFixed(2);
     if (abs >= 10) return p.toFixed(2);
-    return p.toFixed(3);
+    if (abs >= 1) return p.toFixed(3);
+    if (abs >= 0.01) return p.toFixed(4);
+    if (abs >= 0.0001) return p.toFixed(6);
+    return p.toFixed(8);
   }
 
   function formatVolume(v, market) {
@@ -1133,6 +1175,7 @@ window.MRCharts = (function () {
     resolveTimeZone,
     tzShortLabel,
     formatDateTimeInTZ,
+    formatPrice,
     drawKlineChart,
     bindCanvasInteractions,
     cleanupDetachedCanvases,

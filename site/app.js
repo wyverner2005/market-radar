@@ -20,8 +20,10 @@
     chartHeight: "md",      // sm | md | lg
     chartArrange: "side",   // side | stack | single
     chartTheme: "dark",     // dark (#292c35) | cream (#FAF0E1)
-    leftTf: "1d",           // 1d | 1w | 4h | 1h (15m/30m disabled)
+    leftTf: "1d",           // 1d | 1w | 4h | 1h (15m/30m disabled for TW/US)
     rightTf: "1h",          // 1h | 4h | 1d | 1w
+    cryptoLeftTf: "4h",     // Crypto default: 4H + 30M dual charts
+    cryptoRightTf: "30m",
     timezone: "Asia/Taipei",// Asia/Taipei | America/New_York | EXCHANGE | UTC | LOCAL
     maPreset: "system",     // system (30/45/60) | mr_classic (20/50/200 & 20/60) | custom
     maType: "SMA",          // SMA | EMA
@@ -34,7 +36,7 @@
     mult2: 5.0,
     visibleBars: 96,        // Verbatim RS Scanner V2 VISIBLE_CANDLES = 96
     pageTheme: "dark",      // dark | light
-    lastMarket: "tw",       // tw | us
+    lastMarket: "tw",       // tw | us | crypto
     highlightsCollapsed: false, // V2.1 daily rotation highlights collapse memory
     conceptMode: "compact",     // compact (default) | detail
   };
@@ -67,17 +69,19 @@
 
   const STATE = {
     view: "rotation", // rotation | concepts | rs | industry | breadth | overview | replay
-    market: PREFS.lastMarket === "us" ? "us" : "tw",
+    market: PREFS.lastMarket === "us" ? "us" : PREFS.lastMarket === "crypto" ? "crypto" : "tw",
     manifest: null,
-    data: { tw: null, us: null, global: null },
+    data: { tw: null, us: null, crypto: null, global: null },
+    cryptoHistory: null,
+    cryptoPromise: null,
     concepts: { tw: null, us: null },
     conceptsPromise: { tw: null, us: null },
     alphaRadar: null,
     alphaRadarPromise: null,
-    chartCache: { tw: {}, us: {} },
-    topChartLoaded: { tw: false, us: false },
-    topChartPromise: { tw: null, us: null },
-    shardPromises: { tw: {}, us: {} },
+    chartCache: { tw: {}, us: {}, crypto: {} },
+    topChartLoaded: { tw: false, us: false, crypto: false },
+    topChartPromise: { tw: null, us: null, crypto: null },
+    shardPromises: { tw: {}, us: {}, crypto: {} },
     replay: { tw: null, us: null },
     replayPromise: { tw: null, us: null },
 
@@ -132,6 +136,17 @@
     rsWallLimit: 16,
     rsTablePage: 1,
     rsTablePerPage: 100,
+
+    // V3 Crypto controls (Binance USDT Perpetuals)
+    crMode: "wall",            // wall | table
+    crRsFilter: "ALL",         // ALL | rs70 | rs80 | rs90 | rs4h80 | watch
+    crPattern: "ALL",          // ALL | ma_launch | breakout | ma_coil | base | rs_high | sudden_vol
+    crMinVol: 5000000,         // 0 | 5000000 | 20000000 | 100000000
+    crSort: "rs",              // rs | rs_4h | rs_d5 | rs_4h_d6 | quote_vol_24h | ret_24h | rel_btc_5d | oi_chg_24h_pct | rvol_4h
+    crSearch: "",
+    crWallLimit: 16,
+    crTablePage: 1,
+    crMobileFiltersOpen: false,
 
     // Industry Explorer controls
     indTab: "sub",
@@ -378,6 +393,26 @@
     return STATE.conceptsPromise[market];
   }
 
+  function ensureCryptoData() {
+    if (STATE.data.crypto) return Promise.resolve(STATE.data.crypto);
+    if (!STATE.cryptoPromise) {
+      STATE.cryptoPromise = Promise.all([
+        loadJSON("./data/latest_crypto.json"),
+        loadJSON("./data/crypto_rs_history.json").catch(() => null),
+      ])
+        .then(([cr, hist]) => {
+          STATE.data.crypto = cr;
+          STATE.cryptoHistory = hist;
+          return cr;
+        })
+        .catch((err) => {
+          STATE.cryptoPromise = null;
+          throw err;
+        });
+    }
+    return STATE.cryptoPromise;
+  }
+
   function ensureAlphaRadar() {
     if (STATE.alphaRadar) return Promise.resolve(STATE.alphaRadar);
     if (!STATE.alphaRadarPromise) {
@@ -403,11 +438,17 @@
     STATE.data.us = us;
     STATE.data.global = globalData;
 
-    // Non-blocking background warm-up of Top 150 charts, concepts & replay
+    if (STATE.market === "crypto") {
+      await ensureCryptoData().catch(() => {});
+    }
+
+    // Non-blocking background warm-up of Top charts, concepts & replay
     setTimeout(() => {
       ensureTopCharts(STATE.market).catch(() => {});
-      ensureConcepts(STATE.market).catch(() => {});
-      ensureReplay(STATE.market).catch(() => {});
+      if (STATE.market !== "crypto") {
+        ensureConcepts(STATE.market).catch(() => {});
+        ensureReplay(STATE.market).catch(() => {});
+      }
     }, 80);
   }
 
@@ -443,7 +484,7 @@
     const validViews = new Set(["rotation", "concepts", "rs", "industry", "breadth", "overview", "replay"]);
     let applied = false;
 
-    if (mkt === "tw" || mkt === "us") {
+    if (mkt === "tw" || mkt === "us" || mkt === "crypto") {
       STATE.market = mkt;
       PREFS.lastMarket = mkt;
       applied = true;
@@ -584,7 +625,8 @@
   // =========================================================================
   function updateHeaderUI() {
     document.querySelectorAll("#navTabs .nav-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.view === STATE.view);
+      const activeView = STATE.market === "crypto" && STATE.view !== "overview" ? "rs" : STATE.view;
+      b.classList.toggle("active", b.dataset.view === activeView);
     });
     document.querySelectorAll("#marketSwitch .seg-btn").forEach((b) => {
       const activeM = STATE.view === "overview" ? "global" : STATE.market;
@@ -595,11 +637,15 @@
     const dot = document.getElementById("healthDot");
     const txt = document.getElementById("healthText");
     if (m && m.markets) {
-      const cur = m.markets[STATE.view === "overview" ? "global" : STATE.market] || m.markets.tw;
+      const key = STATE.view === "overview" ? "global" : STATE.market;
+      const cur = m.markets[key] || m.markets.tw;
       const st = (cur?.integrity_status || "PASS").toLowerCase();
       dot.className = `dot ${st}`;
-      const mLbl = STATE.view === "overview" ? "全球" : STATE.market === "tw" ? "台股" : "美股";
-      txt.textContent = `${mLbl} ${cur?.as_of_date || "—"}`;
+      const mLbl = key === "global" ? "全球" : key === "tw" ? "台股" : key === "crypto" ? "加密" : "美股";
+      const stamp = key === "crypto"
+        ? (cur?.as_of_4h_utc ? cur.as_of_4h_utc.slice(5, 16).replace("T", " ") + "Z" : (cur?.as_of_date || "—"))
+        : (cur?.as_of_date || "—");
+      txt.textContent = `${mLbl} ${stamp}`;
     }
 
     document.documentElement.classList.toggle("light", PREFS.pageTheme === "light");
@@ -607,14 +653,26 @@
   }
 
   function openChartSettingsModal() {
-    const tfOpts = [
-      { v: "15m", l: "15M（每日快照未收錄）", dis: true },
-      { v: "30m", l: "30M（每日快照未收錄）", dis: true },
-      { v: "1h", l: "1H 小時線" },
-      { v: "4h", l: "4H（依交易所時段聚合）" },
-      { v: "1d", l: "1D 日線" },
-      { v: "1w", l: "1W 週線" },
-    ];
+    const isCrypto = STATE.market === "crypto";
+    const tfOpts = isCrypto
+      ? [
+          { v: "15m", l: "15M（未收錄）", dis: true },
+          { v: "30m", l: "30M（加密右圖預設）" },
+          { v: "1h", l: "1H（30M 聚合）" },
+          { v: "4h", l: "4H（加密左圖預設）" },
+          { v: "1d", l: "1D 日線" },
+          { v: "1w", l: "1W 週線" },
+        ]
+      : [
+          { v: "15m", l: "15M（每日快照未收錄）", dis: true },
+          { v: "30m", l: "30M（僅加密合約收錄）", dis: true },
+          { v: "1h", l: "1H 小時線" },
+          { v: "4h", l: "4H（依交易所時段聚合）" },
+          { v: "1d", l: "1D 日線" },
+          { v: "1w", l: "1W 週線" },
+        ];
+    const curLeft = isCrypto ? (PREFS.cryptoLeftTf || "4h") : PREFS.leftTf;
+    const curRight = isCrypto ? (PREFS.cryptoRightTf || "30m") : PREFS.rightTf;
     const renderTfSel = (id, cur) =>
       `<select id="${id}" style="width:100%">${tfOpts.map((o) => `<option value="${o.v}" ${cur === o.v ? "selected" : ""} ${o.dis ? "disabled" : ""}>${o.l}</option>`).join("")}</select>`;
 
@@ -658,10 +716,10 @@
         </div>
 
         <div class="setting-section">
-          <div class="setting-label">時間週期（全域套用至所有圖卡）</div>
+          <div class="setting-label">時間週期（${isCrypto ? "加密合約獨立設定" : "台美股全域設定"}）</div>
           <div class="ctrl-row" style="gap:10px">
-            <div style="flex:1"><div class="subtext" style="margin-bottom:4px">左圖週期</div>${renderTfSel("setLeftTf", PREFS.leftTf)}</div>
-            <div style="flex:1"><div class="subtext" style="margin-bottom:4px">右圖週期</div>${renderTfSel("setRightTf", PREFS.rightTf)}</div>
+            <div style="flex:1"><div class="subtext" style="margin-bottom:4px">左圖週期</div>${renderTfSel("setLeftTf", curLeft)}</div>
+            <div style="flex:1"><div class="subtext" style="margin-bottom:4px">右圖週期</div>${renderTfSel("setRightTf", curRight)}</div>
           </div>
           <div class="setting-label" style="margin-top:4px">顯示時區（自動處理美股夏令／冬令時間）</div>
           <select id="setTimezone" style="width:100%">
@@ -725,7 +783,7 @@
     const bindRefresh = () => {
       savePrefs();
       openChartSettingsModal();
-      if (STATE.view === "rs" || STATE.expandedSector || STATE.view === "industry") render();
+      if (STATE.view === "rs" || STATE.market === "crypto" || STATE.expandedSector || STATE.view === "industry") render();
       else updateHeaderUI();
     };
 
@@ -737,8 +795,14 @@
     mb.querySelectorAll("[data-set-bars]").forEach((b) => b.addEventListener("click", () => { PREFS.visibleBars = Number(b.dataset.setBars); bindRefresh(); }));
     mb.querySelectorAll("[data-set-mapreset]").forEach((b) => b.addEventListener("click", () => { PREFS.maPreset = b.dataset.setMapreset; bindRefresh(); }));
     mb.querySelectorAll("[data-set-matype]").forEach((b) => b.addEventListener("click", () => { PREFS.maType = b.dataset.setMatype; bindRefresh(); }));
-    mb.querySelector("#setLeftTf")?.addEventListener("change", (e) => { PREFS.leftTf = e.target.value; bindRefresh(); });
-    mb.querySelector("#setRightTf")?.addEventListener("change", (e) => { PREFS.rightTf = e.target.value; bindRefresh(); });
+    mb.querySelector("#setLeftTf")?.addEventListener("change", (e) => {
+      if (isCrypto) PREFS.cryptoLeftTf = e.target.value; else PREFS.leftTf = e.target.value;
+      bindRefresh();
+    });
+    mb.querySelector("#setRightTf")?.addEventListener("change", (e) => {
+      if (isCrypto) PREFS.cryptoRightTf = e.target.value; else PREFS.rightTf = e.target.value;
+      bindRefresh();
+    });
     mb.querySelector("#setTimezone")?.addEventListener("change", (e) => { PREFS.timezone = e.target.value; bindRefresh(); });
     mb.querySelector("#setShowVol")?.addEventListener("change", (e) => { PREFS.showVolume = e.target.checked; bindRefresh(); });
     mb.querySelector("#setShowVolMA")?.addEventListener("change", (e) => { PREFS.showVolMA = e.target.checked; bindRefresh(); });
@@ -785,11 +849,17 @@
       unified_taxonomy: "共用概念資料庫",
     };
 
-    const rows = ["tw", "us", "global"]
+    const rows = ["tw", "us", "crypto", "global"]
       .map((k) => {
         const info = m.markets[k];
         if (!info) return "";
-        const label = k === "tw" ? "台股全市場（上市＋上櫃普通股）" : k === "us" ? "美股全市場（NYSE / NASDAQ / AMEX 普通股）" : "全球跨資產";
+        const label = k === "tw"
+          ? "台股全市場（上市＋上櫃普通股）"
+          : k === "us"
+          ? "美股全市場（NYSE / NASDAQ / AMEX 普通股）"
+          : k === "crypto"
+          ? "加密全市場（Binance USDT 永續合約 · crypto_rs_v3.0）"
+          : "全球跨資產";
         const tzFmt = window.MRCharts.formatDateTimeInTZ(info.updated_at_utc, PREFS.timezone, k === "global" ? "us" : k);
         const dh = info.data_health || info.integrity?.data_health || null;
         const c3d = info.coverage_3d || info.integrity?.coverage_3d || null;
@@ -2753,11 +2823,14 @@
       return;
     }
 
-    const tfs = PREFS.chartArrange === "single" ? [PREFS.leftTf] : [PREFS.leftTf, PREFS.rightTf];
+    const isCrypto = market === "crypto";
+    const leftTf = isCrypto ? (PREFS.cryptoLeftTf || "4h") : PREFS.leftTf;
+    const rightTf = isCrypto ? (PREFS.cryptoRightTf || "30m") : PREFS.rightTf;
+    const tfs = PREFS.chartArrange === "single" ? [leftTf] : [leftTf, rightTf];
     const innerGridCls = PREFS.chartArrange === "side" && tfs.length === 2 ? "chart-grid-2" : "chart-grid-1";
     const creamCls = PREFS.chartTheme === "cream" ? "cream-chart" : "";
     const lbSource = fullListForLightbox || stocks;
-    const cMap = conceptMapFor(market);
+    const cMap = isCrypto ? new Map() : conceptMapFor(market);
 
     container.setAttribute("data-wall-grid", "1");
     container.className = `cards-cols-${PREFS.cardsPerRow} chart-h-${PREFS.chartHeight}`;
@@ -2774,6 +2847,48 @@
             </div>`
           )
           .join("");
+
+        if (isCrypto) {
+          const patTags = (s.patterns || [])
+            .map((p) => `<span class="tag ${p === "均線起漲" || p === "突破" ? "lead" : "emerge"}">${esc(p)}</span>`)
+            .join("");
+          const rsHighTag = s.rs_line_btc_high ? `<span class="tag gold" title="對 BTC 相對強弱線創近 90 日新高">RS線新高</span>` : "";
+          const svTag = s.sudden_vol_4h ? `<span class="tag early" title="已收盤 4H 出現突兀量">4H突兀量</span>` : "";
+          const oiTxt = s.oi_usdt ? `OI ${fmtTurnover(s.oi_usdt, "us")}${s.oi_chg_24h_pct != null ? ` (${s.oi_chg_24h_pct >= 0 ? "+" : ""}${s.oi_chg_24h_pct.toFixed(1)}%)` : ""}` : "";
+          const fundTxt = s.funding_rate_pct != null ? `費率 ${s.funding_rate_pct >= 0 ? "+" : ""}${s.funding_rate_pct.toFixed(4)}%` : "";
+          const pxStr = window.MRCharts.formatPrice(s.close);
+          return `
+            <article class="rs-card" data-card-code="${esc(s.code)}">
+              <div class="rs-card-row1">
+                <div class="rs-card-id">
+                  <button class="star-btn ${starred ? "on" : ""}" data-star="${esc(s.code)}" title="收藏至自訂清單">${starred ? "★" : "☆"}</button>
+                  <span class="rs-code mono">${esc(s.code)}</span>
+                  <span class="subtext mono" title="日線 RS 排名 #${s.rs_rank}">1D</span>${rsBadge(s.rs, true)}
+                  <span class="num" style="font-size:13px;font-weight:600" title="近 5 日日線 RS 變化">${fmtNum(s.rs_d5, 0, true)}</span>
+                  <span class="subtext mono" title="獨立 4H RS 排名 #${s.rs_4h_rank}">4H</span>${rsBadge(s.rs_4h)}
+                  ${patTags}${rsHighTag}${svTag}
+                </div>
+                <div class="rs-card-actions">
+                  <button class="btn sm" data-zoom-code="${esc(s.code)}" title="放大檢視雙週期">🔍 放大</button>
+                  <a class="tv-link" href="${tvUrl(s.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>
+                </div>
+              </div>
+              <div class="rs-card-row2">
+                <div class="rs-card-meta-left">
+                  <span class="tag mono" style="font-weight:700;background:rgba(217,173,88,.24);border:1px solid #D9AD58;color:var(--text)">24H量 ${fmtTurnover(s.quote_vol_24h, "us")}</span>
+                  <span class="muted">相對BTC 5D ${fmtPct(s.rel_btc_5d)}</span>
+                  ${s.rvol_4h != null ? `<span class="muted">RVOL 4H <strong class="num" style="color:var(--text-2)">${s.rvol_4h.toFixed(2)}x</strong></span>` : ""}
+                  ${oiTxt ? `<span class="muted mono">${oiTxt}</span>` : ""}
+                  ${fundTxt ? `<span class="muted mono">${fundTxt}</span>` : ""}
+                </div>
+                <div class="rs-price-wrap num">
+                  <span>${pxStr}</span>
+                  <span>${fmtPct(s.ret_24h)}</span>
+                </div>
+              </div>
+              <div class="${innerGridCls}">${panesHtml}</div>
+            </article>`;
+        }
 
         const cids = (s.concepts || []).filter((cid) => cMap.has(cid));
         const shownCids = cids.slice(0, 3);
@@ -2867,7 +2982,7 @@
       })
     );
 
-    // Lazy observe cards & load ONLY the needed chart shard (top.json or s{0..31}.json)
+    // Lazy observe cards & load ONLY the needed chart shard (top.json or s{0..N-1}.json)
     const drawCard = (card) => {
       if (card.dataset.drawn === "1") return;
       card.dataset.drawn = "1";
@@ -2956,23 +3071,40 @@
     const st = items[index];
     if (!st) return;
 
+    const isCrypto = market === "crypto";
     const backdrop = document.getElementById("lightboxBackdrop");
     backdrop.classList.add("open");
     document.getElementById("lbPrevBtn").disabled = index <= 0;
     document.getElementById("lbNextBtn").disabled = index >= items.length - 1;
 
-    document.getElementById("lightboxTitle").innerHTML = `
-      <span class="mono" style="font-size:20px">${esc(st.code)}</span>
-      <span>${esc(st.name)}</span>
-      ${rsBadge(st.rs, true)}
-      <span class="tag">${esc(st.sector)}${st.sub_industry ? " · " + esc(st.sub_industry) : ""}</span>
-      <span class="num">${st.price.toFixed(2)} (${fmtPct(st.ret_1d)})</span>
-      ${dailyTurnoverBadge(st, market)}
-      <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
+    if (isCrypto) {
+      document.getElementById("lightboxTitle").innerHTML = `
+        <span class="mono" style="font-size:20px">${esc(st.code)}</span>
+        <span class="subtext mono">1D</span>${rsBadge(st.rs, true)}
+        <span class="subtext mono">4H</span>${rsBadge(st.rs_4h)}
+        <span class="tag">Binance USDT 永續</span>
+        <span class="num">${window.MRCharts.formatPrice(st.close)} (${fmtPct(st.ret_24h)})</span>
+        <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
+    } else {
+      document.getElementById("lightboxTitle").innerHTML = `
+        <span class="mono" style="font-size:20px">${esc(st.code)}</span>
+        <span>${esc(st.name)}</span>
+        ${rsBadge(st.rs, true)}
+        <span class="tag">${esc(st.sector)}${st.sub_industry ? " · " + esc(st.sub_industry) : ""}</span>
+        <span class="num">${st.price.toFixed(2)} (${fmtPct(st.ret_1d)})</span>
+        ${dailyTurnoverBadge(st, market)}
+        <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
+    }
 
-    const tfs = singleTf ? [singleTf] : PREFS.chartArrange === "single" ? [PREFS.leftTf] : [PREFS.leftTf, PREFS.rightTf];
+    const leftTf = isCrypto ? (PREFS.cryptoLeftTf || "4h") : PREFS.leftTf;
+    const rightTf = isCrypto ? (PREFS.cryptoRightTf || "30m") : PREFS.rightTf;
+    const tfs = singleTf ? [singleTf] : PREFS.chartArrange === "single" ? [leftTf] : [leftTf, rightTf];
     const isSingle = tfs.length === 1;
     const creamCls = PREFS.chartTheme === "cream" ? "cream-chart" : "";
+
+    const footHtml = isCrypto
+      ? `日線 RS ${st.rs} (#${st.rs_rank}, 5D ${st.rs_d5 >= 0 ? "+" : ""}${st.rs_d5}) ｜ 4H RS ${st.rs_4h} (#${st.rs_4h_rank}, 24H ${st.rs_4h_d6 >= 0 ? "+" : ""}${st.rs_4h_d6}) ｜ 24H成交額 ${fmtTurnover(st.quote_vol_24h, "us")} ｜ RVOL 4H ${st.rvol_4h != null ? st.rvol_4h.toFixed(2) + "x" : "—"} ｜ OI ${st.oi_usdt ? fmtTurnover(st.oi_usdt, "us") : "—"} ｜ Funding ${st.funding_rate_pct != null ? st.funding_rate_pct.toFixed(4) + "%" : "—"} ｜ 時區：${window.MRCharts.tzShortLabel(PREFS.timezone, market)}`
+      : `四季報酬率：Q1 ${st.q1 ?? "—"}% ｜ Q2 ${st.q2 ?? "—"}% ｜ Q3 ${st.q3 ?? "—"}% ｜ Q4 ${st.q4 ?? "—"}% ｜ RVOL ${st.rvol.toFixed(2)}x ｜ 距 52W 高 ${st.dist_52w.toFixed(1)}% ｜ 時區：${window.MRCharts.tzShortLabel(PREFS.timezone, market)}（滾輪縮放、拖曳平移、鍵盤 ← / → 換股）`;
 
     document.getElementById("lightboxBody").innerHTML = `
       <div class="${isSingle ? "chart-grid-1" : "chart-grid-2"}">
@@ -2982,10 +3114,7 @@
             <canvas class="kline-canvas" data-lb-tf="${tf}"></canvas>
           </div>`).join("")}
       </div>
-      <div class="footnote">
-        四季報酬率：Q1 ${st.q1 ?? "—"}% ｜ Q2 ${st.q2 ?? "—"}% ｜ Q3 ${st.q3 ?? "—"}% ｜ Q4 ${st.q4 ?? "—"}% ｜
-        RVOL ${st.rvol.toFixed(2)}x ｜ 距 52W 高 ${st.dist_52w.toFixed(1)}% ｜ 時區：${window.MRCharts.tzShortLabel(PREFS.timezone, market)}（滾輪縮放、拖曳平移、鍵盤 ← / → 換股）
-      </div>`;
+      <div class="footnote">${footHtml}</div>`;
 
     const rawChart = await getChartForStock(market, st);
     requestAnimationFrame(() => {
@@ -3368,6 +3497,310 @@
   function stopReplay() { if (STATE.replayTimer) { clearInterval(STATE.replayTimer); STATE.replayTimer = null; } }
 
   // =========================================================================
+  // Market Radar V3 — Crypto Full Market (Binance USDT-M Perpetuals Only)
+  // =========================================================================
+  function exportCryptoTradingViewWatchlist(list) {
+    const lines = [
+      `###BINANCE_USDT_PERPETUAL_${new Date().toISOString().slice(0, 10)}`,
+      ...list.map((s) => s.tv_symbol || `BINANCE:${s.code}.P`),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `market-radar-crypto-perp-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function renderCryptoTableHTML(list, page = 1, totalPages = 1, totalCount = list.length) {
+    const histSeries = STATE.cryptoHistory?.series || {};
+    const rows = list
+      .map((s) => {
+        const starred = STATE.watchlist.has(watchKey("crypto", s.code));
+        const patHtml = (s.patterns || [])
+          .map((p) => `<span class="tag ${p === "均線起漲" || p === "突破" ? "lead" : "emerge"}">${esc(p)}</span>`)
+          .join(" ");
+        const rs20 = (histSeries[s.code] || []).filter((v) => v != null);
+        const oiTxt = s.oi_usdt ? fmtTurnover(s.oi_usdt, "us") : "—";
+        const oiChg = s.oi_chg_24h_pct != null ? fmtPct(s.oi_chg_24h_pct) : `<span class="muted">—</span>`;
+        const fundCls = (s.funding_rate_pct || 0) > 0.03 ? "gold" : (s.funding_rate_pct || 0) < -0.01 ? "pos" : "muted";
+        return `<tr class="clickable" data-open-stock="${esc(s.code)}">
+          <td class="center"><button class="star-btn ${starred ? "on" : ""}" data-star="${esc(s.code)}">${starred ? "★" : "☆"}</button></td>
+          <td class="num center">${s.rs_rank}</td>
+          <td class="left mono"><strong>${esc(s.code)}</strong>${s.rs_line_btc_high ? ` <span class="tag gold" title="對 BTC RS Line 90D 新高">RS高</span>` : ""}</td>
+          <td class="center">${rsBadge(s.rs)}</td>
+          <td class="num">${fmtNum(s.rs_d5, 0, true)}</td>
+          <td class="center">${rsBadge(s.rs_4h)}</td>
+          <td class="num">${fmtNum(s.rs_4h_d6, 0, true)}</td>
+          <td class="center">${renderSpark20SVG(rs20.length >= 2 ? rs20 : (s.rs_line_btc || []), 68, 20)}</td>
+          <td class="num"><strong>${window.MRCharts.formatPrice(s.close)}</strong></td>
+          <td>${fmtPct(s.ret_24h)}</td>
+          <td>${fmtPct(s.ret_1d)}</td>
+          <td>${fmtPct(s.ret_5d)}</td>
+          <td>${fmtPct(s.ret_20d)}</td>
+          <td>${fmtPct(s.rel_btc_5d)}</td>
+          <td class="num">${fmtTurnover(s.quote_vol_24h, "us")}</td>
+          <td class="num">${s.rvol_4h != null ? s.rvol_4h.toFixed(2) + "x" : "—"}</td>
+          <td class="num">${oiTxt} <span class="subtext">${oiChg}</span></td>
+          <td class="num ${fundCls}">${s.funding_rate_pct != null ? (s.funding_rate_pct >= 0 ? "+" : "") + s.funding_rate_pct.toFixed(4) + "%" : "—"}</td>
+          <td class="left">${patHtml || `<span class="muted">—</span>`}</td>
+          <td class="center"><a class="tv-link" href="${tvUrl(s.tv_symbol)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">TV ↗</a></td>
+        </tr>`;
+      })
+      .join("");
+
+    const pager = totalPages > 1
+      ? `<div class="panel-head" style="border-top:1px solid var(--border);border-bottom:none">
+           <span class="subtext">共 ${totalCount} 檔永續合約｜第 ${page} / ${totalPages} 頁（每頁 ${STATE.rsTablePerPage} 檔）</span>
+           <div class="ctrl-row">
+             <button class="btn sm" id="crTbPrevBtn" ${page <= 1 ? "disabled" : ""}>◀ 上一頁</button>
+             <button class="btn sm" id="crTbNextBtn" ${page >= totalPages ? "disabled" : ""}>下一頁 ▶</button>
+           </div>
+         </div>` : "";
+
+    return `<div class="panel"><div class="table-wrap"><table class="fin-table">
+      <thead><tr>
+        <th class="center">★</th><th class="center">#</th><th class="left">合約代號</th>
+        <th class="center">1D RS</th><th>1D 5DΔ</th><th class="center">4H RS</th><th>4H 24HΔ</th>
+        <th class="center">RS 走勢</th><th>最新價</th><th>24H</th><th>1D</th><th>5D</th><th>20D</th>
+        <th>相對BTC 5D</th><th>24H 成交額</th><th>RVOL 4H</th><th>OI / 24HΔ</th><th>Funding</th>
+        <th class="left">型態結構</th><th class="center">TV</th>
+      </tr></thead>
+      <tbody>${rows || `<tr><td colspan="20" class="center muted" style="padding:24px">無符合條件的永續合約</td></tr>`}</tbody>
+    </table></div>${pager}</div>`;
+  }
+
+  async function renderCryptoView(root) {
+    if (!STATE.data.crypto) {
+      root.innerHTML = `<div class="panel"><div class="panel-body muted">正在載入 Binance USDT 永續合約全市場資料...</div></div>`;
+      await ensureCryptoData();
+      if (STATE.market !== "crypto") return;
+    }
+    const cd = STATE.data.crypto;
+    if (!cd || !Array.isArray(cd.stocks)) {
+      root.innerHTML = `<div class="panel"><div class="panel-body neg">尚未取得加密永續合約資料，請稍後重試。</div></div>`;
+      return;
+    }
+    ensureTopCharts("crypto").catch(() => {});
+
+    const b = cd.breadth || {};
+    const q = STATE.crSearch.trim().toLowerCase();
+    let list = cd.stocks.filter((s) => {
+      if (STATE.crMinVol > 0 && (s.quote_vol_24h || 0) < STATE.crMinVol) return false;
+      if (STATE.crRsFilter === "rs70" && s.rs < 70) return false;
+      if (STATE.crRsFilter === "rs80" && s.rs < 80) return false;
+      if (STATE.crRsFilter === "rs90" && s.rs < 90) return false;
+      if (STATE.crRsFilter === "rs4h80" && s.rs_4h < 80) return false;
+      if (STATE.crRsFilter === "watch" && !STATE.watchlist.has(watchKey("crypto", s.code))) return false;
+      if (STATE.crPattern === "rs_high" && !s.rs_line_btc_high) return false;
+      else if (STATE.crPattern === "sudden_vol" && !s.sudden_vol_4h) return false;
+      else if (STATE.crPattern !== "ALL" && !(s.pattern_codes || []).includes(STATE.crPattern)) return false;
+      if (q && !s.code.toLowerCase().includes(q) && !(s.base || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const sortKey = STATE.crSort;
+    list.sort((a, bItem) => {
+      const va = a[sortKey] ?? -999999;
+      const vb = bItem[sortKey] ?? -999999;
+      if (vb !== va) return vb - va;
+      return (bItem.quote_vol_24h || 0) - (a.quote_vol_24h || 0);
+    });
+
+    const asOfLocal = window.MRCharts.formatDateTimeInTZ(cd.as_of_4h_utc, PREFS.timezone, "crypto");
+    const tzLbl = window.MRCharts.tzShortLabel(PREFS.timezone, "crypto");
+    const isWall = STATE.crMode === "wall";
+    const leftTfLbl = (PREFS.cryptoLeftTf || "4h").toUpperCase();
+    const rightTfLbl = (PREFS.cryptoRightTf || "30m").toUpperCase();
+
+    root.innerHTML = `
+      <section class="section-block">
+        <div class="section-head">
+          <h1 class="section-title">加密永續合約 RS 觀測 <span class="section-desc">Binance USDT-M 永續全市場 · ${cd.stocks.length} 檔</span></h1>
+          <span class="section-desc mono" title="${esc(cd.formula_note || "")}">
+            已收盤基準 ${esc(asOfLocal)} (${tzLbl}) · <span class="tag">${esc(cd.formula_version || "crypto_rs_v3.0")}</span>
+          </span>
+        </div>
+
+        <div class="overview-4grid">
+          <div class="stat-card">
+            <div class="stat-label-row">
+              <span>24H 上漲比例</span>
+              <span class="stat-delta num subtext">${b.up_24h || 0} 漲 / ${b.down_24h || 0} 跌</span>
+            </div>
+            <div class="stat-main-row">
+              <span class="stat-hero-num num">${(b.up_pct || 0).toFixed(1)}%</span>
+              <span class="subtext mono">USDT 永續</span>
+            </div>
+            <div class="stat-foot"><span>僅收錄 Binance USDT 永續</span><span>不含 Spot / USDC</span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label-row">
+              <span>站上日線 MA20 / MA50</span>
+              <span class="stat-delta num subtext">MA50 ${(b.above_ma50_pct || 0).toFixed(1)}%</span>
+            </div>
+            <div class="stat-main-row">
+              <span class="stat-hero-num num">${(b.above_ma20_pct || 0).toFixed(1)}%</span>
+              <span class="subtext mono">1D 已收盤</span>
+            </div>
+            <div class="stat-foot"><span>市場廣度參與度</span><span>全市場 ${b.total || cd.stocks.length} 檔</span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label-row">
+              <span>強勢合約家數（1D / 4H）</span>
+              <span class="stat-delta gold num">RS≥90: ${b.rs90_count || 0}</span>
+            </div>
+            <div class="stat-main-row">
+              <span class="stat-hero-num num">${b.rs80_count || 0}</span>
+              <span class="subtext mono">4H RS≥80: ${b.rs4h_80_count || 0}</span>
+            </div>
+            <div class="stat-foot"><span>日線 RS 與 4H RS 獨立計算</span><span>0–99 百分位</span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-label-row">
+              <span>BTCUSDT 基準</span>
+              <span class="stat-delta num">${fmtPct(b.btc_ret_24h)}</span>
+            </div>
+            <div class="stat-main-row">
+              <span class="stat-hero-num num">${b.btc_close ? window.MRCharts.formatPrice(b.btc_close) : "—"}</span>
+              <span class="subtext mono">24H量 ${fmtTurnover(b.total_vol_24h_usdt, "us")}</span>
+            </div>
+            <div class="stat-foot"><span>相對強弱與 RS Line 基準</span><span>4H + 30M 雙週期</span></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="wall-toolbar">
+        <div class="wall-toolbar-row">
+          <div class="ctrl-row">
+            <div class="segmented">
+              <button class="seg-btn ${isWall ? "active" : ""}" data-crmode="wall">圖牆 (${leftTfLbl}+${rightTfLbl})</button>
+              <button class="seg-btn ${!isWall ? "active" : ""}" data-crmode="table">排行列表</button>
+            </div>
+            <div class="segmented">
+              <button class="seg-btn ${STATE.crRsFilter === "ALL" ? "active" : ""}" data-crrs="ALL">全部</button>
+              <button class="seg-btn ${STATE.crRsFilter === "rs70" ? "active" : ""}" data-crrs="rs70">RS≥70</button>
+              <button class="seg-btn ${STATE.crRsFilter === "rs80" ? "active" : ""}" data-crrs="rs80">RS≥80</button>
+              <button class="seg-btn ${STATE.crRsFilter === "rs90" ? "active" : ""}" data-crrs="rs90">RS≥90</button>
+              <button class="seg-btn ${STATE.crRsFilter === "rs4h80" ? "active" : ""}" data-crrs="rs4h80">4H≥80</button>
+              <button class="seg-btn ${STATE.crRsFilter === "watch" ? "active" : ""}" data-crrs="watch">★ 收藏</button>
+            </div>
+            <input type="search" id="crSearchInput" placeholder="搜尋合約（如 SOL、BTC）" value="${esc(STATE.crSearch)}" style="width:170px"/>
+          </div>
+          <div class="ctrl-row">
+            <button class="btn sm primary" id="crExportTvBtn" title="匯出 BINANCE:XXXUSDT.P 清單至 TradingView">匯出 TV 清單 (${list.length})</button>
+          </div>
+        </div>
+
+        <button class="btn rs-fold-toggle" type="button" id="crToggleMobileFilters" aria-expanded="${STATE.crMobileFiltersOpen}">篩選與排序 <span class="rs-fold-summary">${STATE.crPattern === "ALL" ? "全部型態" : STATE.crPattern} · ${STATE.crMinVol ? `≥$${STATE.crMinVol / 1e6}M` : "全部合約"}</span><span class="rs-fold-arrow" aria-hidden="true">⌄</span></button>
+        <div class="wall-toolbar-row rs-fold-body ${STATE.crMobileFiltersOpen ? "is-open" : ""}">
+          <div class="ctrl-row">
+            <select id="crPatternSel" title="型態與動能結構">
+              <option value="ALL" ${STATE.crPattern === "ALL" ? "selected" : ""}>全部型態</option>
+              <option value="ma_launch" ${STATE.crPattern === "ma_launch" ? "selected" : ""}>均線起漲</option>
+              <option value="breakout" ${STATE.crPattern === "breakout" ? "selected" : ""}>突破</option>
+              <option value="ma_coil" ${STATE.crPattern === "ma_coil" ? "selected" : ""}>均線糾結</option>
+              <option value="base" ${STATE.crPattern === "base" ? "selected" : ""}>盤整</option>
+              <option value="rs_high" ${STATE.crPattern === "rs_high" ? "selected" : ""}>對 BTC RS Line 新高</option>
+              <option value="sudden_vol" ${STATE.crPattern === "sudden_vol" ? "selected" : ""}>4H 突兀量 (≥2.5x)</option>
+            </select>
+            <select id="crVolSel" title="24H 成交額流動性篩選">
+              <option value="0" ${STATE.crMinVol === 0 ? "selected" : ""}>全部合約 (${cd.stocks.length})</option>
+              <option value="5000000" ${STATE.crMinVol === 5000000 ? "selected" : ""}>24H 量 ≥ $5M</option>
+              <option value="20000000" ${STATE.crMinVol === 20000000 ? "selected" : ""}>24H 量 ≥ $20M</option>
+              <option value="100000000" ${STATE.crMinVol === 100000000 ? "selected" : ""}>24H 量 ≥ $100M</option>
+            </select>
+            <select id="crSortSel" title="排序條件">
+              <option value="rs" ${STATE.crSort === "rs" ? "selected" : ""}>排序：日線 RS</option>
+              <option value="rs_4h" ${STATE.crSort === "rs_4h" ? "selected" : ""}>排序：4H RS</option>
+              <option value="rs_d5" ${STATE.crSort === "rs_d5" ? "selected" : ""}>排序：日線 RS 5D 升幅</option>
+              <option value="rs_4h_d6" ${STATE.crSort === "rs_4h_d6" ? "selected" : ""}>排序：4H RS 24H 升幅</option>
+              <option value="quote_vol_24h" ${STATE.crSort === "quote_vol_24h" ? "selected" : ""}>排序：24H 成交額</option>
+              <option value="ret_24h" ${STATE.crSort === "ret_24h" ? "selected" : ""}>排序：24H 漲跌幅</option>
+              <option value="rel_btc_5d" ${STATE.crSort === "rel_btc_5d" ? "selected" : ""}>排序：相對 BTC 5D</option>
+              <option value="oi_chg_24h_pct" ${STATE.crSort === "oi_chg_24h_pct" ? "selected" : ""}>排序：OI 24H 變化</option>
+              <option value="rvol_4h" ${STATE.crSort === "rvol_4h" ? "selected" : ""}>排序：RVOL 4H</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="subtext">符合 <strong class="num" style="color:var(--text)">${list.length}</strong> / ${cd.stocks.length} 檔 · ${maShortSummary()}</span>
+            ${isWall ? `
+              <div class="control-group">
+                <span>排數</span>
+                ${[1, 2, 3].map((n) => `<button class="seg-btn ${PREFS.cardsPerRow === n ? "active" : ""}" data-crcols="${n}">${n}</button>`).join("")}
+              </div>
+              <div class="control-group">
+                <button class="seg-btn ${PREFS.chartTheme === "dark" ? "active" : ""}" data-crtheme="dark">深</button>
+                <button class="seg-btn ${PREFS.chartTheme === "cream" ? "active" : ""}" data-crtheme="cream">米</button>
+              </div>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <div id="cryptoContent"></div>`;
+
+    const content = document.getElementById("cryptoContent");
+    if (isWall) {
+      const shown = list.slice(0, STATE.crWallLimit);
+      content.innerHTML = `<div id="cryptoWallGrid"></div>${
+        list.length > shown.length
+          ? `<div style="text-align:center;margin-top:16px"><button class="btn primary" id="crLoadMoreBtn">載入更多合約（已顯示 ${shown.length} / ${list.length}）</button></div>`
+          : ""
+      }`;
+      mountChartWall(document.getElementById("cryptoWallGrid"), shown, "crypto", list);
+      document.getElementById("crLoadMoreBtn")?.addEventListener("click", () => {
+        STATE.crWallLimit += 16;
+        render();
+      });
+    } else {
+      const totalPages = Math.max(1, Math.ceil(list.length / STATE.rsTablePerPage));
+      STATE.crTablePage = Math.min(STATE.crTablePage, totalPages);
+      const start = (STATE.crTablePage - 1) * STATE.rsTablePerPage;
+      const pageSlice = list.slice(start, start + STATE.rsTablePerPage);
+      content.innerHTML = renderCryptoTableHTML(pageSlice, STATE.crTablePage, totalPages, list.length);
+      content.querySelectorAll("[data-star]").forEach((btn) =>
+        btn.addEventListener("click", (e) => { e.stopPropagation(); toggleWatch("crypto", btn.dataset.star); render(); })
+      );
+      content.querySelectorAll("[data-open-stock]").forEach((tr) =>
+        tr.addEventListener("click", () => {
+          const idx = list.findIndex((x) => x.code === tr.dataset.openStock);
+          if (idx >= 0) openLightbox(list, idx, null, "crypto");
+        })
+      );
+      content.querySelector("#crTbPrevBtn")?.addEventListener("click", () => { STATE.crTablePage = Math.max(1, STATE.crTablePage - 1); render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+      content.querySelector("#crTbNextBtn")?.addEventListener("click", () => { STATE.crTablePage = Math.min(totalPages, STATE.crTablePage + 1); render(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    }
+
+    // Bind Crypto toolbar controls
+    root.querySelectorAll("[data-crmode]").forEach((btn) =>
+      btn.addEventListener("click", () => { STATE.crMode = btn.dataset.crmode; render(); })
+    );
+    root.querySelectorAll("[data-crrs]").forEach((btn) =>
+      btn.addEventListener("click", () => { STATE.crRsFilter = btn.dataset.crrs; STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); })
+    );
+    root.querySelector("#crPatternSel")?.addEventListener("change", (e) => { STATE.crPattern = e.target.value; STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); });
+    root.querySelector("#crVolSel")?.addEventListener("change", (e) => { STATE.crMinVol = Number(e.target.value); STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); });
+    root.querySelector("#crSortSel")?.addEventListener("change", (e) => { STATE.crSort = e.target.value; STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); });
+    let searchTimer = null;
+    root.querySelector("#crSearchInput")?.addEventListener("input", (e) => {
+      STATE.crSearch = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); }, 180);
+    });
+    root.querySelector("#crExportTvBtn")?.addEventListener("click", () => exportCryptoTradingViewWatchlist(list));
+    root.querySelector("#crToggleMobileFilters")?.addEventListener("click", () => { STATE.crMobileFiltersOpen = !STATE.crMobileFiltersOpen; render(); });
+    root.querySelectorAll("[data-crcols]").forEach((btn) =>
+      btn.addEventListener("click", () => { PREFS.cardsPerRow = Number(btn.dataset.crcols); savePrefs(); applyWallContainerClasses(); window.MRCharts.redrawAllCanvases(PREFS); render(); })
+    );
+    root.querySelectorAll("[data-crtheme]").forEach((btn) =>
+      btn.addEventListener("click", () => { PREFS.chartTheme = btn.dataset.crtheme; savePrefs(); render(); })
+    );
+  }
+
+  // =========================================================================
   // Modal & Master Render
   // =========================================================================
   function openModal(title, bodyHtml) {
@@ -3383,12 +3816,13 @@
     syncHashRoute();
     const root = document.getElementById("appRoot");
     try {
-      if (STATE.view === "rotation") await renderHomepage(root);
+      if (STATE.view === "overview") renderMarketOverview(root);
+      else if (STATE.market === "crypto") await renderCryptoView(root);
+      else if (STATE.view === "rotation") await renderHomepage(root);
       else if (STATE.view === "concepts") await renderConceptRotation(root);
       else if (STATE.view === "rs") renderRSRanking(root);
       else if (STATE.view === "industry") renderIndustryExplorer(root);
       else if (STATE.view === "breadth") renderMarketBreadth(root);
-      else if (STATE.view === "overview") renderMarketOverview(root);
       else if (STATE.view === "replay") await renderMarketReplay(root);
     } catch (err) {
       console.error(err);
@@ -3412,6 +3846,11 @@
         stopReplay();
         STATE.conceptPickerOpen = false;
         if (btn.dataset.view !== "rs") STATE.sectorWallOrigin = null;
+        if (STATE.market === "crypto" && btn.dataset.view !== "overview" && btn.dataset.view !== "rs") {
+          STATE.market = "tw";
+          PREFS.lastMarket = "tw";
+          savePrefs();
+        }
         STATE.view = btn.dataset.view;
         render();
       })
@@ -3439,9 +3878,15 @@
           STATE.rsTablePage = 1;
           STATE.migInitializedFor = null;
           STATE.replayIdx = -1;
-          if (STATE.view === "overview") STATE.view = "rotation";
-          ensureTopCharts(m).catch(() => {});
-          ensureConcepts(m).catch(() => {});
+          if (m === "crypto") {
+            STATE.view = "rs";
+            ensureCryptoData().catch(() => {});
+            ensureTopCharts("crypto").catch(() => {});
+          } else {
+            if (STATE.view === "overview") STATE.view = "rotation";
+            ensureTopCharts(m).catch(() => {});
+            ensureConcepts(m).catch(() => {});
+          }
         }
         render();
       })

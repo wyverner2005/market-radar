@@ -1,0 +1,81 @@
+name: Update Crypto Market (Hourly Binance USDT-M Perpetuals V3)
+
+on:
+  schedule:
+    # Run every hour at :01 UTC (after hourly/4H candle close)
+    - cron: "1 * * * *"
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: "Force full 200-bar history refresh"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: market-radar-data-update
+  cancel-in-progress: false
+
+jobs:
+  update-crypto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.publish.outputs.changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore existing site/data from data-live branch
+        run: bash scripts/publish_data_live.sh restore
+
+      - name: Restore dedicated Crypto SQLite cache (<40MB)
+        uses: actions/cache@v4
+        with:
+          path: data/market_radar_crypto.sqlite3
+          key: market-radar-sqlite-v3-crypto-${{ github.run_id }}
+          restore-keys: |
+            market-radar-sqlite-v3-crypto-
+
+      - name: Run autonomous Binance USDT Perpetuals ETL (Zero LLM)
+        env:
+          BINANCE_FAPI_BASE_URL: ${{ secrets.BINANCE_FAPI_BASE_URL }}
+        run: |
+          FLAGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_full }}" = "true" ]; then
+            FLAGS="--force-full"
+          fi
+          python3 -u -m etl.run_pipeline --market crypto $FLAGS
+
+      - name: Verify Crypto data integrity
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          m = json.load(open("site/data/manifest.json", encoding="utf-8"))
+          cr = m.get("markets", {}).get("crypto", {})
+          print("Crypto Integrity:", json.dumps(cr, ensure_ascii=False, indent=2))
+          if cr.get("integrity_status") == "FAIL":
+              sys.exit(1)
+          EOF
+
+      - name: Publish Crypto snapshots to orphan data-live branch
+        id: publish
+        run: |
+          AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["crypto"]["as_of_4h_utc"])')
+          bash scripts/publish_data_live.sh publish "data(crypto): hourly snapshot ${AS_OF}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy-pages:
+    needs: update-crypto
+    if: needs.update-crypto.outputs.changed == 'true'
+    uses: ./.github/workflows/deploy-pages.yml
