@@ -195,14 +195,119 @@ def classify_migration_state(
     return "區間整理"
 
 
+def classify_sample_tier(count: int) -> tuple[str, str, bool]:
+    """Return (sample_tier, zh_label, main_rank_eligible) per V2.1 credibility standard."""
+    if count >= 15:
+        return "sufficient", "樣本充足", True
+    if count >= 8:
+        return "standard", "一般", True
+    if count >= 5:
+        return "small", "小型族群", True
+    return "insufficient", "樣本不足", False
+
+
+def compute_diffusion_score(
+    avg_rs: float,
+    median_rs: float,
+    rs70_pct: float,
+    gt20_pct: float,
+    adv5d_pct: float,
+) -> tuple[float, float, bool]:
+    """Strength-gated Momentum Diffusion Score (0-100).
+
+    Prevents uniformly weak concepts (low avg & median RS) from scoring high purely due
+    to mean/median proximity, and penalizes single-stock-skewed averages (mean >> median).
+
+    Returns: (diffusion_score, breadth_skew, single_stock_driven)
+    """
+    breadth_skew = round(avg_rs - median_rs, 1)
+    single_stock_driven = (breadth_skew >= 12.0 and rs70_pct < 35.0) or (
+        avg_rs >= 55.0 and median_rs < 42.0 and rs70_pct < 30.0
+    )
+
+    median_strength = max(0.0, min(100.0, (median_rs - 35.0) / 50.0 * 100.0))
+    skew_penalty = max(0.0, breadth_skew - 8.0) * 1.5
+
+    raw = (
+        rs70_pct * 0.35
+        + gt20_pct * 0.25
+        + median_strength * 0.25
+        + adv5d_pct * 0.15
+        - skew_penalty
+    )
+    if median_rs < 45.0:
+        gate = (max(0.0, median_rs) / 45.0) ** 1.5
+        raw *= gate
+    score = round(max(0.0, min(100.0, raw)), 1)
+    return score, breadth_skew, single_stock_driven
+
+
+def compute_early_rotation_score(
+    *,
+    count: int,
+    avg_rs: float,
+    median_rs: float,
+    rs_delta_5d: float,
+    median_rs_delta_5d: float,
+    rank_delta_5d: int,
+    rs80_pct_delta_5d: float,
+    rs70_pct_delta_5d: float,
+    gt20_pct_delta_5d: float,
+    turnover_delta_5d: float,
+    diffusion_delta_5d: float,
+    improving_5d_count: int,
+    single_stock_driven: bool,
+) -> tuple[float, list[str], bool]:
+    """Multi-factor weighted Early Rotation (族群萌芽) score (0-100).
+
+    Detects themes not yet at the very top of the leaderboard whose internal members are
+    broadly turning stronger together, without brittle all-or-nothing AND thresholds.
+    """
+    reasons: list[str] = []
+    if count < 5 or single_stock_driven or avg_rs < 45.0 or avg_rs > 80.0 or median_rs < 42.0:
+        return 0.0, reasons, False
+
+    # Require genuine multi-stock participation (>=2 members improving or >=25% of group)
+    min_sync = max(2, math.ceil(count * 0.25))
+    if improving_5d_count < min_sync:
+        return 0.0, reasons, False
+
+    s_rs5 = max(0.0, min(1.0, rs_delta_5d / 10.0)) * 25.0
+    s_rk5 = max(0.0, min(1.0, rank_delta_5d / 8.0)) * 20.0
+    s_rs80 = max(0.0, min(1.0, max(rs80_pct_delta_5d, rs70_pct_delta_5d * 0.7) / 15.0)) * 15.0
+    s_gt20 = max(0.0, min(1.0, gt20_pct_delta_5d / 20.0)) * 15.0
+    s_turn = max(0.0, min(1.0, turnover_delta_5d / 0.40)) * 10.0
+    s_diff = max(0.0, min(1.0, diffusion_delta_5d / 10.0)) * 10.0 + (5.0 if median_rs_delta_5d >= 4.0 else 0.0)
+
+    total = round(min(100.0, s_rs5 + s_rk5 + s_rs80 + s_gt20 + s_turn + s_diff), 1)
+
+    if rs_delta_5d >= 4.0:
+        reasons.append(f"5D RS {rs_delta_5d:+.1f}")
+    if rank_delta_5d >= 3:
+        reasons.append(f"5D 排名 +{rank_delta_5d}")
+    if rs80_pct_delta_5d >= 5.0:
+        reasons.append(f"RS≥80 占比 +{rs80_pct_delta_5d:.1f}pp")
+    if gt20_pct_delta_5d >= 8.0:
+        reasons.append(f">20MA +{gt20_pct_delta_5d:.1f}pp")
+    if turnover_delta_5d >= 0.08:
+        reasons.append(f"成交額占比 +{turnover_delta_5d:.2f}pp")
+    if diffusion_delta_5d >= 4.0:
+        reasons.append(f"擴散度 +{diffusion_delta_5d:.1f}")
+
+    # Must show real 5D upward inflection (RS +4 or rank +3) and composite score >= 48
+    qualified = total >= 48.0 and (rs_delta_5d >= 4.0 or rank_delta_5d >= 3) and len(reasons) >= 2
+    return total, reasons, qualified
+
+
 def classify_concept_state(
     rank_history: list[int],
     avg_rs: float,
     rs_delta_5d: float,
     rs_delta_20d: float,
     total_concepts: int,
+    early_qualified: bool = False,
 ) -> str:
-    """Deterministic L3 concept rotation state classifier."""
+    """Deterministic L3/L4 concept rotation state classifier (with Early Rotation)."""
     if not rank_history or total_concepts < 4:
         return "區間整理"
     curr = rank_history[-1]
@@ -219,6 +324,9 @@ def classify_concept_state(
 
     if curr <= top20 and avg_rs >= 62.0 and rs_delta_5d >= -3.5 and sum(1 for r in win20 if r <= top20 + 4) >= int(len(win20) * 0.60):
         return "持續領先"
+    # Early Rotation: mid/lower pack starting broad internal inflection before becoming consensus top-15%
+    if early_qualified and curr > max(3, math.ceil(total_concepts * 0.15)):
+        return "族群萌芽"
     if (r20_ago >= mid and curr <= top35 and rs_delta_20d >= 4.0) or (imp20 >= max(6, math.ceil(total_concepts * 0.12)) and avg_rs >= 55.0):
         return "新興強勢"
     if rs_delta_5d >= 3.0 or imp5 >= max(5, math.ceil(total_concepts * 0.10)):
@@ -230,6 +338,103 @@ def classify_concept_state(
     return "區間整理"
 
 
+def generate_rotation_highlights(summaries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministic Python rule engine generating 3-5 concrete daily rotation bullets (0 LLM)."""
+    eligible = [c for c in summaries if c.get("main_rank_eligible")]
+    if not eligible:
+        return []
+    highlights: list[dict[str, Any]] = []
+    used_ids: set[str] = set()
+
+    def _add(direction: str, tag: str, c: dict[str, Any], detail: str) -> None:
+        if c["concept_id"] in used_ids or len(highlights) >= 5:
+            return
+        used_ids.add(c["concept_id"])
+        highlights.append({
+            "direction": direction,
+            "tag": tag,
+            "concept_id": c["concept_id"],
+            "name": c["name"],
+            "category": c["category"],
+            "summary": detail,
+            "avg_rs": c["avg_rs"],
+            "rs_delta_5d": c["rs_delta_5d"],
+            "rank": c["rank"],
+            "rank_delta_5d": c["rank_delta_5d"],
+        })
+
+    # 1. Top Early Rotation (族群萌芽)
+    earlies = sorted(
+        [c for c in eligible if c["state"] == "族群萌芽"],
+        key=lambda x: (x["early_rotation_score"], x["rs_delta_5d"]),
+        reverse=True,
+    )
+    for c in earlies[:2]:
+        r_prev = (c["rank"] or 0) + (c["rank_delta_5d"] or 0)
+        parts = []
+        if c["rank_delta_5d"] >= 3:
+            parts.append(f"5日排名 {r_prev}→{c['rank']}")
+        parts.append(f"5D RS {c['rs_delta_5d']:+.1f}")
+        if c.get("gt20_pct_delta_5d", 0) >= 6:
+            parts.append(f">20MA +{c['gt20_pct_delta_5d']:.0f}pp")
+        elif c.get("rs80_pct_delta_5d", 0) >= 4:
+            parts.append(f"RS≥80 占比 +{c['rs80_pct_delta_5d']:.0f}pp")
+        parts.append(f"擴散度 {c['diffusion_score']:.0f}")
+        _add("up", "族群萌芽", c, "，".join(parts))
+
+    # 2. Strongest 5D Momentum / Emerging breakout
+    movers = sorted(
+        [c for c in eligible if c["concept_id"] not in used_ids and c["state"] in ("新興強勢", "動能加速") and not c.get("single_stock_driven")],
+        key=lambda x: (x["rs_delta_5d"] * 1.5 + x["rank_delta_5d"] + x["breakout_count"] * 2),
+        reverse=True,
+    )
+    for c in movers[:2]:
+        r_prev = (c["rank"] or 0) + (c["rank_delta_5d"] or 0)
+        parts = [f"近5日 RS {c['rs_delta_5d']:+.1f}"]
+        if c["rank_delta_5d"] >= 2:
+            parts.append(f"排名 {r_prev}→{c['rank']}")
+        if c["breakout_count"] >= 2:
+            parts.append(f"突破 {c['breakout_count']} 檔")
+        if c.get("turnover_delta_5d", 0) >= 0.15:
+            parts.append(f"成交額占比 +{c['turnover_delta_5d']:.2f}pp")
+        _add("up", c["state"], c, "，".join(parts))
+
+    # 3. Top Leading consensus with highest diffusion
+    leaders = sorted(
+        [c for c in eligible if c["concept_id"] not in used_ids and c["state"] == "持續領先"],
+        key=lambda x: (x["avg_rs"], x["diffusion_score"]),
+        reverse=True,
+    )
+    if leaders and len(highlights) < 4:
+        c = leaders[0]
+        _add(
+            "up",
+            "持續領先",
+            c,
+            f"平均 RS {c['avg_rs']:.1f}（#1～#{c['rank']}），RS≥80 占 {c['rs80_pct']:.0f}%，突破 {c['breakout_count']} 檔",
+        )
+
+    # 4. Notable Weakening (↓)
+    weak = sorted(
+        [c for c in eligible if c["concept_id"] not in used_ids and (c["state"] == "強勢轉弱" or c["rs_delta_5d"] <= -4.0)],
+        key=lambda x: (x["rs_delta_5d"], x["rank_delta_5d"]),
+    )
+    if weak:
+        c = weak[0]
+        r_prev = (c["rank"] or 0) + (c["rank_delta_5d"] or 0)
+        parts = []
+        if c["rank_delta_5d"] <= -2:
+            parts.append(f"5日排名 {r_prev}→{c['rank']}")
+        parts.append(f"5D RS {c['rs_delta_5d']:+.1f}")
+        if c.get("rs80_pct_delta_5d", 0) <= -4:
+            parts.append(f"強勢股占比 {c['rs80_pct_delta_5d']:+.0f}pp")
+        elif c.get("gt20_pct_delta_5d", 0) <= -6:
+            parts.append(f">20MA {c['gt20_pct_delta_5d']:+.0f}pp")
+        _add("down", "強勢轉弱", c, "，".join(parts))
+
+    return highlights[:5]
+
+
 def compute_concept_analytics(
     market: str,
     concepts_def: list[dict[str, Any]],
@@ -238,12 +443,16 @@ def compute_concept_analytics(
     rs_by_date: dict[str, dict[str, int]],
     replay_dates: list[str],
     stocks_by_code: dict[str, dict[str, Any]],
+    candidate_memberships: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]], dict[str, list[str]]]:
-    """Compute 60D Point-in-Time L3 Concept Rotation metrics, diffusion score, and heatmap matrix."""
+    """Compute 60D Point-in-Time L3/L4 Concept Rotation metrics, fixed diffusion, Early Rotation, sparklines, and highlights."""
     if not concepts_def or not replay_dates:
-        return {"concepts": [], "matrix": {"dates": [], "concept_ids": [], "avg_rs": {}, "rank": {}, "ret_1d": {}}}, {}, {}
+        return {
+            "concepts": [],
+            "highlights": [],
+            "matrix": {"dates": [], "concept_ids": [], "avg_rs": {}, "rank": {}, "ret_1d": {}},
+        }, {}, {}
 
-    # Identify boundary dates where membership effective_from / effective_to changes inside replay_dates
     d_min, d_max = replay_dates[0], replay_dates[-1]
     split_dates: set[str] = set()
     for m in concept_memberships:
@@ -264,7 +473,6 @@ def compute_concept_analytics(
             last_pit_date = d
         return cached_pit
 
-    # Precompute daily total market turnover across stock_series on replay_dates
     mkt_turnover_by_date: dict[str, float] = {}
     for d in replay_dates:
         tot = 0.0
@@ -278,9 +486,11 @@ def compute_concept_analytics(
     daily_hist: dict[str, list[dict[str, Any]]] = defaultdict(list)
     replay_top_concepts: dict[str, list[dict[str, Any]]] = {}
 
-    for d in replay_dates:
+    for d_idx, d in enumerate(replay_dates):
         by_cid, _ = _get_pit(d)
         day_rs = rs_by_date.get(d, {})
+        prev5_date = replay_dates[max(0, d_idx - 5)]
+        prev5_rs = rs_by_date.get(prev5_date, {})
         tot_t = mkt_turnover_by_date[d]
         day_stats: dict[str, dict[str, Any]] = {}
 
@@ -291,7 +501,7 @@ def compute_concept_analytics(
             r5_vals: list[float] = []
             r20_vals: list[float] = []
             c_turn = 0.0
-            adv = gt20 = gt50 = rs70 = rs80 = rs90 = cnt = 0
+            adv = adv5 = imp5_rs = gt20 = gt50 = rs70 = rs80 = rs90 = cnt = 0
 
             for m in mems:
                 code = m["code"]
@@ -319,6 +529,8 @@ def compute_concept_analytics(
                         adv += 1
                 if r5 is not None:
                     r5_vals.append(r5)
+                    if r5 > 0:
+                        adv5 += 1
                 if r20 is not None:
                     r20_vals.append(r20)
                 if idx >= 19 and c_now > (pa[idx + 1] - pa[idx - 19]) / 20.0:
@@ -334,6 +546,9 @@ def compute_concept_analytics(
                         rs80 += 1
                     if rv >= 90:
                         rs90 += 1
+                    pv = prev5_rs.get(code)
+                    if pv is not None and (rv - pv) >= 5:
+                        imp5_rs += 1
 
             if cnt < 2:
                 continue
@@ -345,14 +560,17 @@ def compute_concept_analytics(
             gt20_pct = round(100.0 * gt20 / cnt, 1)
             gt50_pct = round(100.0 * gt50 / cnt, 1)
             adv_pct = round(100.0 * adv / cnt, 1)
-            # Internal Momentum Diffusion Score (0-100):
-            # RS>=70% * 40% + >20MA% * 30% + min(1, median_rs/avg_rs)*100 * 30%
-            consistency = min(100.0, 100.0 * (med_rs / max(1.0, avg_rs))) if avg_rs >= 30.0 else (med_rs / max(1.0, avg_rs)) * avg_rs
-            diffusion = round(rs70_pct * 0.40 + gt20_pct * 0.30 + consistency * 0.30, 1)
+            adv5_pct = round(100.0 * adv5 / cnt, 1)
+
+            diffusion, breadth_skew, single_driven = compute_diffusion_score(
+                avg_rs, med_rs, rs70_pct, gt20_pct, adv5_pct
+            )
+            _, _, main_eligible = classify_sample_tier(cnt)
 
             day_stats[cid] = {
                 "date": d,
                 "count": cnt,
+                "main_eligible": main_eligible,
                 "avg_rs": avg_rs,
                 "median_rs": med_rs,
                 "ret_1d": round(statistics.mean(r1_vals), 2) if r1_vals else 0.0,
@@ -364,17 +582,30 @@ def compute_concept_analytics(
                 "gt20_pct": gt20_pct,
                 "gt50_pct": gt50_pct,
                 "adv_pct": adv_pct,
+                "adv5_pct": adv5_pct,
+                "improving_5d_count": imp5_rs,
                 "turnover_share": round(100.0 * c_turn / tot_t, 2),
                 "diffusion_score": diffusion,
+                "breadth_skew": breadth_skew,
+                "single_stock_driven": single_driven,
             }
 
-        ranked_cids = sorted(
-            day_stats.keys(),
+        # Rank ONLY main-eligible (>=5 members) concepts in primary leaderboard; <5 placed after with rank=None
+        main_cids = sorted(
+            [c for c in day_stats if day_stats[c]["main_eligible"]],
             key=lambda c: (day_stats[c]["avg_rs"], day_stats[c]["diffusion_score"], day_stats[c]["ret_20d"]),
             reverse=True,
         )
-        for rk, cid in enumerate(ranked_cids, start=1):
+        small_cids = sorted(
+            [c for c in day_stats if not day_stats[c]["main_eligible"]],
+            key=lambda c: (day_stats[c]["avg_rs"], day_stats[c]["diffusion_score"]),
+            reverse=True,
+        )
+        for rk, cid in enumerate(main_cids, start=1):
             day_stats[cid]["rank"] = rk
+            daily_hist[cid].append(day_stats[cid])
+        for idx_s, cid in enumerate(small_cids, start=1):
+            day_stats[cid]["rank"] = len(main_cids) + idx_s
             daily_hist[cid].append(day_stats[cid])
 
         replay_top_concepts[d] = [
@@ -390,24 +621,30 @@ def compute_concept_analytics(
                 "ret_1d": day_stats[cid]["ret_1d"],
                 "ret_20d": day_stats[cid]["ret_20d"],
             }
-            for cid in ranked_cids[:10]
+            for cid in main_cids[:10]
         ]
 
-    # Latest summary per concept (as of replay_dates[-1])
     as_of = replay_dates[-1]
     latest_by_cid, latest_by_code = memberships_as_of(concept_memberships, as_of)
-    # Order each stock's concepts by relevance (CORE -> PRIMARY -> SECONDARY)
+    cand_count_by_cid: dict[str, int] = defaultdict(int)
+    for cm in (candidate_memberships or []):
+        cand_count_by_cid[cm["concept_id"]] += 1
+
     rel_order = {"CORE": 0, "PRIMARY": 1, "SECONDARY": 2}
-    rel_lookup = {(m["code"], m["concept_id"]): rel_order.get(m.get("relevance", "PRIMARY"), 1) for m in concept_memberships if not m.get("effective_to")}
+    rel_lookup = {
+        (m["code"], m["concept_id"]): rel_order.get(m.get("tier") or m.get("relevance", "PRIMARY"), 1)
+        for m in concept_memberships
+        if not m.get("effective_to")
+    }
     stock_concepts_map: dict[str, list[str]] = {}
     for code, cids in latest_by_code.items():
         stock_concepts_map[code] = sorted(cids, key=lambda cid: rel_lookup.get((code, cid), 1))
 
-    active_ranked_cids = [cid for cid in concept_meta if daily_hist.get(cid)]
-    n_active = len(active_ranked_cids)
+    active_cids = [cid for cid in concept_meta if daily_hist.get(cid)]
+    main_active_cnt = sum(1 for cid in active_cids if daily_hist[cid][-1]["main_eligible"])
     summaries: list[dict[str, Any]] = []
 
-    for cid in active_ranked_cids:
+    for cid in active_cids:
         hist = daily_hist[cid]
         cdef = concept_meta[cid]
         curr = hist[-1]
@@ -418,21 +655,49 @@ def compute_concept_analytics(
         rs_d1 = round(curr["avg_rs"] - h1["avg_rs"], 1)
         rs_d5 = round(curr["avg_rs"] - h5["avg_rs"], 1)
         rs_d20 = round(curr["avg_rs"] - h20["avg_rs"], 1)
+        med_d5 = round(curr["median_rs"] - h5["median_rs"], 1)
         rk_d1 = h1["rank"] - curr["rank"]
         rk_d5 = h5["rank"] - curr["rank"]
         rk_d20 = h20["rank"] - curr["rank"]
         t_d1 = round(curr["turnover_share"] - h1["turnover_share"], 2)
         t_d5 = round(curr["turnover_share"] - h5["turnover_share"], 2)
         t_d20 = round(curr["turnover_share"] - h20["turnover_share"], 2)
-
-        rank_hist = [h["rank"] for h in hist]
-        state = classify_concept_state(rank_hist, curr["avg_rs"], rs_d5, rs_d20, n_active)
+        rs80_d5 = round(curr["rs80_pct"] - h5["rs80_pct"], 1)
+        rs70_d5 = round(curr["rs70_pct"] - h5["rs70_pct"], 1)
+        gt20_d5 = round(curr["gt20_pct"] - h5["gt20_pct"], 1)
+        diff_d5 = round(curr["diffusion_score"] - h5["diffusion_score"], 1)
 
         mems_now = latest_by_cid.get(cid, [])
-        curated_cnt = sum(1 for m in mems_now if m.get("review_status") == "CURATED")
-        auto_cnt = sum(1 for m in mems_now if m.get("review_status") == "AUTO_RULE")
+        core_cnt = sum(1 for m in mems_now if m.get("review_status") == "CURATED" or m.get("tier") == "CORE")
+        related_cnt = len(mems_now) - core_cnt
         mem_stocks = [stocks_by_code[m["code"]] for m in mems_now if m["code"] in stocks_by_code]
         mem_stocks.sort(key=lambda s: (s["rs"], s.get("rs_raw", 0)), reverse=True)
+
+        eff_cnt = len(mem_stocks)
+        sample_tier, sample_label, main_eligible = classify_sample_tier(eff_cnt)
+
+        early_score, early_reasons, early_qualified = compute_early_rotation_score(
+            count=eff_cnt,
+            avg_rs=curr["avg_rs"],
+            median_rs=curr["median_rs"],
+            rs_delta_5d=rs_d5,
+            median_rs_delta_5d=med_d5,
+            rank_delta_5d=rk_d5,
+            rs80_pct_delta_5d=rs80_d5,
+            rs70_pct_delta_5d=rs70_d5,
+            gt20_pct_delta_5d=gt20_d5,
+            turnover_delta_5d=t_d5,
+            diffusion_delta_5d=diff_d5,
+            improving_5d_count=curr.get("improving_5d_count", 0),
+            single_stock_driven=curr["single_stock_driven"],
+        )
+
+        rank_hist = [h["rank"] for h in hist]
+        state = (
+            classify_concept_state(rank_hist, curr["avg_rs"], rs_d5, rs_d20, main_active_cnt, early_qualified=early_qualified)
+            if main_eligible
+            else "樣本不足"
+        )
 
         breakout_cnt = sum(
             1 for s in mem_stocks
@@ -453,20 +718,34 @@ def compute_concept_analytics(
             for s in mem_stocks[:5]
         ]
 
+        spark20 = [round(h["avg_rs"], 1) for h in hist[-20:]]
+
         summaries.append({
             "concept_id": cid,
             "name": cdef["name"],
+            "name_en": cdef.get("name_en", ""),
+            "aliases": cdef.get("aliases", []),
+            "level": cdef.get("level", "L3"),
+            "parent_ids": cdef.get("parent_ids", []),
+            "supply_chain": cdef.get("supply_chain", {"upstream": [], "downstream": []}),
             "category": cdef["category"],
             "pair_key": cdef.get("pair_key", ""),
             "description": cdef.get("description", ""),
-            "rank": curr["rank"],
-            "rank_delta_1d": rk_d1,
-            "rank_delta_5d": rk_d5,
-            "rank_delta_20d": rk_d20,
+            "rank": curr["rank"] if main_eligible else None,
+            "sort_rank": curr["rank"],
+            "rank_delta_1d": rk_d1 if main_eligible else 0,
+            "rank_delta_5d": rk_d5 if main_eligible else 0,
+            "rank_delta_20d": rk_d20 if main_eligible else 0,
             "state": state,
-            "count": len(mem_stocks),
-            "curated_count": curated_cnt,
-            "auto_count": auto_cnt,
+            "sample_tier": sample_tier,
+            "sample_label": sample_label,
+            "main_rank_eligible": main_eligible,
+            "count": eff_cnt,
+            "core_count": core_cnt,
+            "related_count": related_cnt,
+            "candidate_count": cand_count_by_cid.get(cid, 0),
+            "curated_count": core_cnt,
+            "auto_count": related_cnt,
             "avg_rs": curr["avg_rs"],
             "median_rs": curr["median_rs"],
             "rs_delta_1d": rs_d1,
@@ -478,23 +757,34 @@ def compute_concept_analytics(
             "rs70_pct": curr["rs70_pct"],
             "rs80_pct": curr["rs80_pct"],
             "rs90_pct": curr["rs90_pct"],
+            "rs80_pct_delta_5d": rs80_d5,
             "gt20_pct": curr["gt20_pct"],
+            "gt20_pct_delta_5d": gt20_d5,
             "gt50_pct": curr["gt50_pct"],
             "adv_pct": curr["adv_pct"],
             "turnover_share": curr["turnover_share"],
             "turnover_delta_1d": t_d1,
             "turnover_delta_5d": t_d5,
             "turnover_delta_20d": t_d20,
+            "turnover_delta_1d_pp": t_d1,
+            "turnover_delta_5d_pp": t_d5,
+            "turnover_delta_20d_pp": t_d20,
             "diffusion_score": curr["diffusion_score"],
+            "diffusion_delta_5d": diff_d5,
+            "breadth_skew": curr["breadth_skew"],
+            "single_stock_driven": curr["single_stock_driven"],
+            "early_rotation_score": early_score,
+            "early_rotation_reasons": early_reasons,
+            "rs_sparkline_20d": spark20,
             "breakout_count": breakout_cnt,
             "leaders": leaders,
             "members": [s["code"] for s in mem_stocks],
         })
 
-    summaries.sort(key=lambda x: x["rank"])
+    summaries.sort(key=lambda x: (0 if x["main_rank_eligible"] else 1, x["sort_rank"]))
+    highlights = generate_rotation_highlights(summaries)
 
-    # Compact 60D heatmap matrix for concept rotation page
-    mat_cids = [s["concept_id"] for s in summaries]
+    mat_cids = [s["concept_id"] for s in summaries if s["main_rank_eligible"]]
     concept_matrix = {
         "dates": replay_dates,
         "concept_ids": mat_cids,
@@ -504,10 +794,12 @@ def compute_concept_analytics(
     }
 
     payload = {
+        "schema_version": "2.1",
         "market": market,
         "as_of_date": as_of,
         "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "disclaimer": "概念族群允許個股多重歸屬，各族群成交額占比皆為獨立占全市場比例，不可跨族群加總，亦不可直接解讀為資金淨流入。",
+        "disclaimer": "概念族群允許個股多重歸屬，成交額占比皆為獨立占全市場比例，不可跨族群加總，亦不可直接解讀為資金淨流入；變化量單位為百分點（pp）。",
+        "highlights": highlights,
         "concepts": summaries,
         "matrix": concept_matrix,
     }
@@ -526,7 +818,9 @@ def build_market_analytics(
     history_days: int = 60,
     concepts_def: list[dict[str, Any]] | None = None,
     concept_memberships: list[dict[str, Any]] | None = None,
+    candidate_memberships: list[dict[str, Any]] | None = None,
     official_eligible_count: int = 0,
+    official_raw_count: int = 0,
 ) -> dict[str, Any]:
     """Compute complete Point-in-Time market analytics + 60D historical snapshots."""
     bench_bars = bars_by_sym.get(bench_symbol, [])
@@ -536,11 +830,13 @@ def build_market_analytics(
     all_dates = [b["trade_date"] for b in bench_bars]
     bench_close_by_date = {b["trade_date"]: b["adj_close"] for b in bench_bars}
     as_of_date = all_dates[-1]
+    stale_cutoff = all_dates[-10] if len(all_dates) >= 10 else all_dates[0]
     replay_dates = all_dates[-min(history_days, len(all_dates)) :]
 
     # Align each stock onto date -> index lookup for fast O(1) point-in-time queries
     stock_series: dict[str, dict[str, Any]] = {}
     too_new_count = 0
+    suspended_or_stale_count = 0
     for meta in stock_meta:
         sym = meta["yahoo_symbol"]
         bars = bars_by_sym.get(sym, [])
@@ -548,6 +844,8 @@ def build_market_analytics(
             if len(bars) > 0:
                 too_new_count += 1
             continue
+        if bars[-1]["trade_date"] < stale_cutoff:
+            suspended_or_stale_count += 1
         dates = [b["trade_date"] for b in bars]
         adj = [b["adj_close"] for b in bars]
         closes = [b["close"] for b in bars]
@@ -1133,7 +1431,7 @@ def build_market_analytics(
     stocks_list.sort(key=lambda s: (s["rs"], s["rs_raw"]), reverse=True)
     stocks_by_code = {s["code"]: s for s in stocks_list}
 
-    # 4b. V2.0 Point-in-Time L3 Concept Rotation Analytics (60D)
+    # 4b. V2.1 Point-in-Time L3/L4 Concept Rotation Analytics (60D)
     concepts_data, replay_top_concepts, stock_concepts_map = compute_concept_analytics(
         market=market,
         concepts_def=concepts_def or [],
@@ -1142,6 +1440,7 @@ def build_market_analytics(
         rs_by_date=rs_by_date,
         replay_dates=replay_dates,
         stocks_by_code=stocks_by_code,
+        candidate_memberships=candidate_memberships,
     )
     concept_name_by_id = {c["concept_id"]: c["name"] for c in concepts_data.get("concepts", [])}
     for st in stocks_list:
@@ -1154,11 +1453,16 @@ def build_market_analytics(
         {
             "concept_id": c["concept_id"],
             "name": c["name"],
+            "name_en": c.get("name_en", ""),
+            "aliases": c.get("aliases", []),
             "category": c["category"],
             "pair_key": c["pair_key"],
             "count": c["count"],
+            "sample_tier": c["sample_tier"],
+            "main_rank_eligible": c["main_rank_eligible"],
             "avg_rs": c["avg_rs"],
             "rs_delta_5d": c["rs_delta_5d"],
+            "early_rotation_score": c.get("early_rotation_score", 0.0),
             "state": c["state"],
         }
         for c in concepts_data.get("concepts", [])
@@ -1360,7 +1664,9 @@ def build_market_analytics(
         "liquid_count": sum(1 for s in stocks_list if s["liquid"]),
         "large_cap_count": sum(1 for s in stocks_list if s["cap_tier"] == "large"),
         "too_new_count": too_new_count,
+        "suspended_or_stale_count": suspended_or_stale_count,
         "official_eligible_count": official_eligible_count or (tw_official_market.get("total_stocks", 0) if market == "tw" else len(stock_meta)),
+        "official_raw_count": official_raw_count or official_eligible_count or (tw_official_market.get("total_stocks", 0) if market == "tw" else len(stock_meta)),
         "official_market": tw_official_market,
         "brief": brief,
         "sectors": sectors_summary,
@@ -1417,11 +1723,11 @@ def generate_deterministic_brief(
     if turnover_surge and turnover_surge[0]["turnover_delta_5d"] >= 0.5:
         ts0 = turnover_surge[0]
         events.append(
-            f"成交活動異常擴張：{ts0['name']} 成交額占比 5D {ts0['turnover_delta_5d']:+.2f}%（252D 擁擠度第 {ts0['crowding_pct']} 分位）"
+            f"成交活動異常擴張：{ts0['name']} 成交額占比 5D {ts0['turnover_delta_5d']:+.2f}pp（252D 擁擠度第 {ts0['crowding_pct']} 分位）"
         )
     if abs(gt20_diff) >= 2.0:
         events.append(
-            f"廣度變化：站上 20MA 比例單日 {gt20_diff:+.1f}% 至 {b_now.get('gt20_pct', 0):.1f}%（50MA 以上 {b_now.get('gt50_pct', 0):.1f}%）"
+            f"廣度變化：站上 20MA 比例單日 {gt20_diff:+.1f}pp 至 {b_now.get('gt20_pct', 0):.1f}%（50MA 以上 {b_now.get('gt50_pct', 0):.1f}%）"
         )
     if market == "tw" and tw_official_market:
         events.append(
@@ -1453,14 +1759,16 @@ def build_alpha_radar_concepts(
     cross_market_pairs: list[dict[str, Any]],
     base_url: str = "https://wyverner2005.github.io/market-radar/",
 ) -> dict[str, Any]:
-    """Build versioned alpha_radar_concepts.json contract for Alpha Radar integration."""
+    """Build versioned alpha_radar_concepts.json contract (consumed by GPT /read daily digest & TW-US linkage)."""
     def _pack_concept(mkt: str, c: dict[str, Any]) -> dict[str, Any]:
         return {
             "concept_id": c["concept_id"],
             "name": c["name"],
+            "name_en": c.get("name_en", ""),
             "category": c["category"],
             "pair_key": c.get("pair_key", ""),
             "state": c["state"],
+            "sample_tier": c.get("sample_tier", "standard"),
             "rank": c["rank"],
             "rank_delta_5d": c["rank_delta_5d"],
             "rank_delta_20d": c["rank_delta_20d"],
@@ -1472,8 +1780,12 @@ def build_alpha_radar_concepts(
             "rs_delta_20d": c["rs_delta_20d"],
             "rs80_pct": c["rs80_pct"],
             "diffusion_score": c["diffusion_score"],
+            "early_rotation_score": c.get("early_rotation_score", 0.0),
+            "early_rotation_reasons": c.get("early_rotation_reasons", []),
+            "single_stock_driven": c.get("single_stock_driven", False),
             "turnover_share_pct": c["turnover_share"],
             "turnover_delta_5d": c["turnover_delta_5d"],
+            "turnover_delta_5d_pp": c.get("turnover_delta_5d_pp", c["turnover_delta_5d"]),
             "breakout_count": c.get("breakout_count", 0),
             "leaders": [
                 {"code": ld["code"], "name": ld["name"], "rs": ld["rs"], "ret_5d": ld["ret_5d"]}
@@ -1488,18 +1800,27 @@ def build_alpha_radar_concepts(
         if not payload or not payload.get("concepts"):
             continue
         clist = payload["concepts"]
+        eligible = [c for c in clist if c.get("main_rank_eligible", True)]
         for c in clist:
             by_id[c["concept_id"]] = c
-        emerging = [c for c in clist if c["state"] == "新興強勢"]
+        early = sorted(
+            [c for c in eligible if c["state"] == "族群萌芽"],
+            key=lambda x: (x.get("early_rotation_score", 0), x["rs_delta_5d"]),
+            reverse=True,
+        )
+        emerging = [c for c in eligible if c["state"] == "新興強勢"]
         if len(emerging) < 5:
-            emerging = sorted(clist, key=lambda x: (x["rank_delta_20d"], x["rs_delta_20d"]), reverse=True)[:8]
-        leading = [c for c in clist if c["state"] == "持續領先"][:10] or clist[:8]
-        accelerating = [c for c in clist if c["state"] == "動能加速"][:10] or sorted(clist, key=lambda x: (x["rs_delta_5d"], x["rank_delta_5d"]), reverse=True)[:8]
-        weakening = [c for c in clist if c["state"] == "強勢轉弱"][:8] or sorted(clist, key=lambda x: (x["rank_delta_5d"], x["rs_delta_5d"]))[:6]
+            emerging = sorted(eligible, key=lambda x: (x["rank_delta_20d"], x["rs_delta_20d"]), reverse=True)[:8]
+        leading = [c for c in eligible if c["state"] == "持續領先"][:10] or eligible[:8]
+        accelerating = [c for c in eligible if c["state"] == "動能加速"][:10] or sorted(eligible, key=lambda x: (x["rs_delta_5d"], x["rank_delta_5d"]), reverse=True)[:8]
+        weakening = [c for c in eligible if c["state"] == "強勢轉弱"][:8] or sorted(eligible, key=lambda x: (x["rank_delta_5d"], x["rs_delta_5d"]))[:6]
 
         markets_out[mkt] = {
             "as_of_date": payload.get("as_of_date", ""),
             "total_concepts": len(clist),
+            "ranked_concepts": len(eligible),
+            "rotation_highlights": payload.get("highlights", []),
+            "early_rotation_concepts": [_pack_concept(mkt, c) for c in early[:10]],
             "emerging_concepts": [_pack_concept(mkt, c) for c in emerging[:10]],
             "leading_concepts": [_pack_concept(mkt, c) for c in leading[:10]],
             "accelerating_concepts": [_pack_concept(mkt, c) for c in accelerating[:10]],
@@ -1532,6 +1853,8 @@ def build_alpha_radar_concepts(
             "us": {
                 "concept_id": uc["concept_id"],
                 "name": uc["name"],
+                "name_en": uc.get("name_en", ""),
+                "count": uc["count"],
                 "avg_rs": uc["avg_rs"],
                 "rs_delta_5d": uc["rs_delta_5d"],
                 "rs_delta_20d": uc["rs_delta_20d"],
@@ -1543,6 +1866,8 @@ def build_alpha_radar_concepts(
             "tw": {
                 "concept_id": tc["concept_id"],
                 "name": tc["name"],
+                "name_en": tc.get("name_en", ""),
+                "count": tc["count"],
                 "avg_rs": tc["avg_rs"],
                 "rs_delta_5d": tc["rs_delta_5d"],
                 "rs_delta_20d": tc["rs_delta_20d"],
@@ -1557,9 +1882,9 @@ def build_alpha_radar_concepts(
 
     pairs_out.sort(key=lambda x: max(x["us"]["avg_rs"], x["tw"]["avg_rs"]), reverse=True)
     return {
-        "schema_version": "2.0",
+        "schema_version": "2.1",
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "disclaimer": "概念族群允許多重標籤，成交額占比不可跨族群加總且不代表資金淨流入。",
+        "disclaimer": "概念族群允許多重標籤，成交額占比不可跨族群加總且不代表資金淨流入；變化量單位為百分點（pp）。",
         "markets": markets_out,
         "cross_market_pairs": pairs_out,
     }
@@ -1643,106 +1968,141 @@ def run_integrity_checks(
     symbols_requested: int,
     symbols_succeeded: int,
     errors: list[str],
+    source_freshness: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Automated V2.0 Data Integrity Validation with 3-Dimension Coverage Metrics."""
+    """Automated V2.1 Data Health & Integrity Validation (10-Indicator Health Panel)."""
     checks: list[dict[str, Any]] = []
     stocks = analytics.get("stocks", [])
     official_eligible = max(symbols_requested, analytics.get("official_eligible_count", 0))
+    official_raw = max(official_eligible, analytics.get("official_raw_count", 0))
     too_new = analytics.get("too_new_count", 0)
+    stale_cnt = analytics.get("suspended_or_stale_count", 0)
 
-    # Dimension 1: Universe Coverage (included in RS universe / official eligible common stocks)
+    # 1. Universe Coverage
     univ_pct = round(100.0 * symbols_requested / max(1, official_eligible), 1)
-    checks.append(
-        {
-            "name": "universe_coverage",
-            "label": "① 全市場母體涵蓋率 (Universe Coverage)",
-            "value": f"{univ_pct}% ({symbols_requested}/{official_eligible} 檔普通股)",
-            "status": "PASS" if univ_pct >= 95 else ("WARN" if univ_pct >= 80 else "FAIL"),
-        }
-    )
+    checks.append({
+        "name": "universe_coverage",
+        "label": "① 全市場普通股涵蓋率",
+        "value": f"{univ_pct}%（{symbols_requested:,} / {official_eligible:,} 檔）",
+        "status": "PASS" if univ_pct >= 95 else ("WARN" if univ_pct >= 80 else "FAIL"),
+    })
 
-    # Dimension 2: Price Feed Completeness (valid daily OHLCV / requested, noting new IPOs <25 bars)
+    # 2. Price Completeness (separating new IPOs <25d, stale/suspended, download failures)
     denom_price = max(1, symbols_requested - too_new)
     price_pct = round(100.0 * symbols_succeeded / denom_price, 1)
     failed_cnt = max(0, symbols_requested - symbols_succeeded - too_new)
-    checks.append(
-        {
-            "name": "price_completeness",
-            "label": "② 日線行情完整率 (Price Completeness)",
-            "value": f"{price_pct}% ({symbols_succeeded}/{symbols_requested}，新上市<25日 {too_new} 檔)",
-            "status": "PASS" if price_pct >= 90 else ("WARN" if price_pct >= 75 else "FAIL"),
-        }
-    )
+    checks.append({
+        "name": "price_completeness",
+        "label": "② 日線行情完整率",
+        "value": f"{price_pct}%（有效 {symbols_succeeded:,}｜新上市<25日 {too_new}｜停牌/久未成交 {stale_cnt}｜失敗 {failed_cnt}）",
+        "status": "PASS" if price_pct >= 90 else ("WARN" if price_pct >= 75 else "FAIL"),
+    })
 
-    # Dimension 3: 1H Intraday Coverage (overall + RS>=80 coverage)
+    # 3. 1H Intraday Coverage
     h1_total = sum(1 for s in stocks if s.get("has_1h"))
     h1_pct = round(100.0 * h1_total / max(1, len(stocks)), 1)
     rs80_stocks = [s for s in stocks if s.get("rs", 0) >= 80]
     h1_rs80 = sum(1 for s in rs80_stocks if s.get("has_1h"))
     h1_rs80_pct = round(100.0 * h1_rs80 / max(1, len(rs80_stocks)), 1)
-    checks.append(
-        {
-            "name": "h1_coverage",
-            "label": "③ 1H 分時涵蓋率 (全體 / RS≥80)",
-            "value": f"全體 {h1_pct}% ({h1_total}/{len(stocks)})｜RS≥80 {h1_rs80_pct}% ({h1_rs80}/{len(rs80_stocks)})",
-            "status": "PASS" if h1_rs80_pct >= 85 else "WARN",
-        }
-    )
+    checks.append({
+        "name": "h1_coverage",
+        "label": "③ 1H K 線涵蓋率（全體 / RS≥80）",
+        "value": f"全體 {h1_pct}%（{h1_total:,}/{len(stocks):,}）｜RS≥80 {h1_rs80_pct}%（{h1_rs80}/{len(rs80_stocks)}）",
+        "status": "PASS" if h1_rs80_pct >= 85 else "WARN",
+    })
 
+    # 4. Real L2 Sub-Industry Coverage (excluding generic "（一般）" fallbacks)
+    l2_real = sum(
+        1 for s in stocks
+        if (s.get("sub_industry") or "").strip()
+        and not (s.get("sub_industry") or "").endswith("（一般）")
+        and (s.get("sub_industry") or "") not in ("Other", "其他", "未分類")
+    )
+    l2_pct = round(100.0 * l2_real / max(1, len(stocks)), 1)
+    checks.append({
+        "name": "l2_subindustry_coverage",
+        "label": "④ L2 次產業精細分類率",
+        "value": f"{l2_pct}%（{l2_real:,} / {len(stocks):,} 檔）",
+        "status": "PASS" if l2_pct >= 80 else "WARN",
+    })
+
+    # 5. L3/L4 Concept Coverage & RS>=80 Untagged
+    concepts_list = analytics.get("concepts_data", {}).get("concepts", [])
+    concepts_cnt = len(concepts_list)
+    ranked_concepts_cnt = sum(1 for c in concepts_list if c.get("main_rank_eligible"))
+    tagged_cnt = sum(1 for s in stocks if s.get("concepts"))
+    l3_pct = round(100.0 * tagged_cnt / max(1, len(stocks)), 1)
+    rs80_untagged = sum(1 for s in rs80_stocks if not s.get("concepts"))
+    checks.append({
+        "name": "concept_taxonomy",
+        "label": "⑤ 概念標籤涵蓋與 RS≥80 未分類",
+        "value": f"{concepts_cnt} 族群（主榜 {ranked_concepts_cnt}）｜涵蓋 {l3_pct}%（{tagged_cnt:,} 檔）｜RS≥80 未分類 {rs80_untagged} 檔",
+        "status": "PASS" if concepts_cnt >= 50 else "WARN",
+    })
+
+    # 6. L1 Turnover Share Sum
     sectors = analytics.get("sectors", [])
     share_sum = round(sum(s["turnover_share"] for s in sectors), 2)
-    checks.append(
-        {
-            "name": "turnover_share_sum",
-            "label": "L1 正式板塊成交額占比加總 (互斥防重複)",
-            "value": f"{share_sum:.2f}%",
-            "status": "PASS" if 98.0 <= share_sum <= 102.0 else "WARN",
-        }
-    )
+    checks.append({
+        "name": "turnover_share_sum",
+        "label": "⑥ L1 正式板塊成交額占比加總（互斥校驗）",
+        "value": f"{share_sum:.2f}%",
+        "status": "PASS" if 98.0 <= share_sum <= 102.0 else "WARN",
+    })
 
+    # 7. Price Sanity
     bad_px = sum(1 for s in stocks if not s["price"] or s["price"] <= 0)
-    checks.append(
-        {
-            "name": "price_sanity",
-            "label": "價格異常檢查 (零值 / 空值)",
-            "value": f"{bad_px} 檔異常",
-            "status": "PASS" if bad_px == 0 else "FAIL",
-        }
-    )
-
-    replay_len = len(analytics.get("replay_dates", []))
-    concepts_cnt = len(analytics.get("concept_index", []))
-    tagged_cnt = sum(1 for s in stocks if s.get("concepts"))
-    checks.append(
-        {
-            "name": "concept_taxonomy",
-            "label": "L3 概念資料庫覆蓋 (PIT 無未來資訊偏誤)",
-            "value": f"{concepts_cnt} 族群｜{tagged_cnt} 檔個股具標籤｜回放 {replay_len} 交易日",
-            "status": "PASS" if concepts_cnt >= 50 and replay_len >= 40 else "WARN",
-        }
-    )
+    checks.append({
+        "name": "price_sanity",
+        "label": "⑦ 價格異常檢查（零值 / 空值）",
+        "value": f"{bad_px} 檔異常",
+        "status": "PASS" if bad_px == 0 else "FAIL",
+    })
 
     if market == "tw":
         off_cnt = analytics.get("official_market", {}).get("total_stocks", 0)
-        checks.append(
-            {
-                "name": "tw_official_feed",
-                "label": "TWSE / TPEx 官方全市場成交額與三大法人",
-                "value": f"{off_cnt} 檔上市櫃",
-                "status": "PASS" if off_cnt >= 1000 else "WARN",
-            }
-        )
+        checks.append({
+            "name": "tw_official_feed",
+            "label": "⑧ 上市櫃官方行情與三大法人",
+            "value": f"{off_cnt:,} 檔",
+            "status": "PASS" if off_cnt >= 1000 else "WARN",
+        })
 
     statuses = {c["status"] for c in checks}
     overall = "FAIL" if "FAIL" in statuses else ("WARN" if "WARN" in statuses else "PASS")
+    data_health = {
+        "official_raw_count": official_raw,
+        "official_eligible_count": official_eligible,
+        "rs_valid_count": symbols_succeeded,
+        "new_listing_count": too_new,
+        "suspended_or_stale_count": stale_cnt,
+        "download_failed_count": failed_cnt,
+        "universe_coverage_pct": univ_pct,
+        "price_completeness_pct": price_pct,
+        "h1_count": h1_total,
+        "h1_coverage_pct": h1_pct,
+        "h1_rs80_count": h1_rs80,
+        "h1_rs80_total": len(rs80_stocks),
+        "h1_rs80_pct": h1_rs80_pct,
+        "l2_real_count": l2_real,
+        "l2_real_coverage_pct": l2_pct,
+        "l3_tagged_count": tagged_cnt,
+        "l3_concept_coverage_pct": l3_pct,
+        "concepts_total": concepts_cnt,
+        "concepts_ranked": ranked_concepts_cnt,
+        "rs80_total": len(rs80_stocks),
+        "rs80_untagged_count": rs80_untagged,
+        "source_freshness": source_freshness or {},
+    }
     return {
         "status": overall,
         "coverage_pct": price_pct,
         "coverage_3d": {
             "universe_coverage": {"count": symbols_requested, "official_eligible": official_eligible, "pct": univ_pct},
-            "price_completeness": {"succeeded": symbols_succeeded, "requested": symbols_requested, "too_new": too_new, "failed": failed_cnt, "pct": price_pct},
+            "price_completeness": {"succeeded": symbols_succeeded, "requested": symbols_requested, "too_new": too_new, "stale": stale_cnt, "failed": failed_cnt, "pct": price_pct},
             "h1_coverage": {"count": h1_total, "total": len(stocks), "pct": h1_pct, "rs80_count": h1_rs80, "rs80_total": len(rs80_stocks), "rs80_pct": h1_rs80_pct},
         },
+        "data_health": data_health,
         "error_count": len(errors),
         "as_of_date": analytics.get("as_of_date", ""),
         "checks": checks,

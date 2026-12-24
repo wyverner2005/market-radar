@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.0",
-  "updated_at": "2026-12-23",
+  "schema_version": "2.1",
+  "updated_at": "2026-12-24",
   "categories": [
     "AI 運算與終端",
     "半導體先進製程",
@@ -15,7 +15,9 @@
     "智慧移動與車電",
     "精準醫療與生技",
     "貴金屬與戰略原物料",
-    "前瞻科技與傳統景氣"
+    "金融與不動產",
+    "消費、內需與傳產",
+    "航運、工業與前瞻科技"
   ],
   "concepts": [
     {
@@ -28,7 +30,33 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Servers",
+      "aliases": [
+        "AI Servers",
+        "AI 伺服器",
+        "AI伺服器",
+        "GB200",
+        "GB300",
+        "ODM",
+        "Server",
+        "機櫃"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:gpu_ecosystem",
+          "tw:liquid_cooling",
+          "tw:ai_power_supply",
+          "tw:ccl"
+        ],
+        "downstream": [
+          "tw:cloud_it_services"
+        ]
+      }
     },
     {
       "concept_id": "tw:gpu_ecosystem",
@@ -40,7 +68,32 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "GPU Supply Chain",
+      "aliases": [
+        "AI晶片",
+        "GPU",
+        "GPU Supply Chain",
+        "GPU 供應鏈",
+        "NVIDIA",
+        "輝達",
+        "顯卡"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:ai_infra",
+        "theme:ai_chips"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:foundry",
+          "tw:cowos_packaging",
+          "tw:abf_substrate"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:asic_design",
@@ -52,7 +105,31 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "ASIC Custom Silicon",
+      "aliases": [
+        "AI晶片",
+        "ASIC",
+        "ASIC / 客製化晶片",
+        "ASIC Custom Silicon",
+        "CSP",
+        "NRE",
+        "客製化晶片"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:ai_infra",
+        "theme:ai_chips"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:silicon_ip",
+          "tw:foundry"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:ai_pc",
@@ -64,7 +141,27 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI PC & Notebooks",
+      "aliases": [
+        "AI PC & Notebooks",
+        "AI PC / 筆電",
+        "AIPC",
+        "NB",
+        "PC",
+        "筆電"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:ai_edge"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:semiconductor_ic_design",
+          "tw:pcb_rigid"
+        ],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:edge_ai",
@@ -76,67 +173,176 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Edge AI & IPC",
+      "aliases": [
+        "AIoT",
+        "Edge AI & IPC",
+        "IPC",
+        "工業電腦",
+        "邊緣 AI / 工業電腦",
+        "邊緣AI"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:ai_edge"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:semiconductor_ic_design"
+        ],
+        "downstream": [
+          "tw:industrial_auto"
+        ]
+      }
     },
     {
       "concept_id": "us:ai_server",
       "market": "us",
-      "name": "AI Servers & Systems",
+      "name": "AI 伺服器與機櫃系統",
       "category": "AI 運算與終端",
       "pair_key": "ai_server",
       "description": "AI server OEMs, rack-scale systems & compute platforms",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Servers & Systems",
+      "aliases": [
+        "AI Servers & Systems",
+        "AI 伺服器與機櫃系統"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:AI 運算與終端"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:gpu_compute",
       "market": "us",
-      "name": "GPU & AI Accelerators",
+      "name": "GPU 與 AI 算力晶片",
       "category": "AI 運算與終端",
       "pair_key": "gpu_compute",
       "description": "Discrete GPUs and merchant AI compute accelerators",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "GPU & AI Accelerators",
+      "aliases": [
+        "AI晶片",
+        "AMD",
+        "Accelerators",
+        "GPU",
+        "GPU & AI Accelerators",
+        "GPU 與 AI 算力晶片",
+        "NVIDIA"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:ai_infra",
+        "theme:ai_chips"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:foundry_fab",
+          "us:dram_hbm"
+        ],
+        "downstream": [
+          "us:ai_server",
+          "us:cloud_hyperscalers"
+        ]
+      }
     },
     {
       "concept_id": "us:asic_custom",
       "market": "us",
-      "name": "ASIC / Custom Silicon",
+      "name": "ASIC 客製化晶片",
       "category": "AI 運算與終端",
       "pair_key": "asic_custom",
       "description": "Hyperscaler custom AI ASICs and high-speed compute SoCs",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "ASIC / Custom Silicon",
+      "aliases": [
+        "ASIC",
+        "ASIC / Custom Silicon",
+        "ASIC 客製化晶片",
+        "AVGO",
+        "Custom Silicon",
+        "MRVL",
+        "客製化晶片"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:ai_infra",
+        "theme:ai_chips"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:eda_ip",
+          "us:foundry_fab"
+        ],
+        "downstream": [
+          "us:cloud_hyperscalers"
+        ]
+      }
     },
     {
       "concept_id": "us:ai_pc",
       "market": "us",
-      "name": "AI PC & Edge Devices",
+      "name": "AI PC 與個人運算",
       "category": "AI 運算與終端",
       "pair_key": "ai_pc",
       "description": "Client CPUs, PC OEMs and on-device AI hardware",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI PC & Edge Devices",
+      "aliases": [
+        "AI PC & Edge Devices",
+        "AI PC 與個人運算"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:AI 運算與終端"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:edge_ai",
       "market": "us",
-      "name": "Edge AI & Embedded",
+      "name": "邊緣 AI 與嵌入式晶片",
       "category": "AI 運算與終端",
       "pair_key": "edge_ai",
       "description": "Edge AI processors, IoT silicon & embedded compute",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Edge AI & Embedded",
+      "aliases": [
+        "Edge AI & Embedded",
+        "邊緣 AI 與嵌入式晶片"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:AI 運算與終端"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:cowos_packaging",
@@ -148,7 +354,32 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "CoWoS & Advanced Packaging",
+      "aliases": [
+        "2.5D",
+        "3D封裝",
+        "CoWoS",
+        "CoWoS & Advanced Packaging",
+        "FOPLP",
+        "先進封裝",
+        "先進封裝 / CoWoS"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:semi_chain",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:semi_equipment",
+          "tw:specialty_materials"
+        ],
+        "downstream": [
+          "tw:gpu_ecosystem",
+          "tw:asic_design"
+        ]
+      }
     },
     {
       "concept_id": "tw:silicon_ip",
@@ -160,7 +391,28 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Silicon IP",
+      "aliases": [
+        "EDA",
+        "IP",
+        "SerDes",
+        "Silicon IP",
+        "矽智財",
+        "矽智財 IP"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:semi_chain",
+        "theme:ai_chips"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:asic_design",
+          "tw:semiconductor_ic_design"
+        ]
+      }
     },
     {
       "concept_id": "tw:semi_equipment",
@@ -172,7 +424,26 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Semiconductor Equipment",
+      "aliases": [
+        "Semiconductor Equipment",
+        "半導體設備",
+        "廠務",
+        "濕製程",
+        "無塵室"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:foundry",
+          "tw:cowos_packaging"
+        ]
+      }
     },
     {
       "concept_id": "tw:probe_testing",
@@ -184,7 +455,27 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Test Interface & Probe Cards",
+      "aliases": [
+        "Burn-in",
+        "Socket",
+        "Test Interface & Probe Cards",
+        "探針卡",
+        "測試介面",
+        "測試介面 / 探針卡"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:cowos_packaging",
+          "tw:semiconductor_osat"
+        ]
+      }
     },
     {
       "concept_id": "tw:foundry",
@@ -196,7 +487,29 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Wafer Foundry",
+      "aliases": [
+        "TSMC",
+        "Wafer Foundry",
+        "先進製程",
+        "成熟製程",
+        "晶圓代工"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:semi_equipment",
+          "tw:specialty_materials"
+        ],
+        "downstream": [
+          "tw:cowos_packaging",
+          "tw:gpu_ecosystem"
+        ]
+      }
     },
     {
       "concept_id": "tw:semi_chemicals",
@@ -208,7 +521,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "半導體特化與耗材",
+      "aliases": [
+        "半導體特化與耗材"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:silicon_wafer",
@@ -220,79 +545,169 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "矽晶圓 / 化合物半導體",
+      "aliases": [
+        "矽晶圓 / 化合物半導體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:advanced_packaging",
       "market": "us",
-      "name": "Advanced Packaging & OSAT",
+      "name": "先進封裝與封測 OSAT",
       "category": "半導體先進製程",
       "pair_key": "advanced_packaging",
       "description": "2.5D/3D packaging, OSAT & back-end assembly tools",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Advanced Packaging & OSAT",
+      "aliases": [
+        "Advanced Packaging & OSAT",
+        "先進封裝與封測 OSAT"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:eda_ip",
       "market": "us",
-      "name": "EDA & Silicon IP",
+      "name": "EDA 工具與矽智財 IP",
       "category": "半導體先進製程",
       "pair_key": "eda_ip",
       "description": "Electronic design automation software & CPU/interface IP",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "EDA & Silicon IP",
+      "aliases": [
+        "EDA & Silicon IP",
+        "EDA 工具與矽智財 IP"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:semi_equipment",
       "market": "us",
-      "name": "Wafer Fab Equipment",
+      "name": "晶圓製程半導體設備",
       "category": "半導體先進製程",
       "pair_key": "semi_equipment",
       "description": "Lithography, etch, deposition, metrology & inspection tools",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Wafer Fab Equipment",
+      "aliases": [
+        "Wafer Fab Equipment",
+        "晶圓製程半導體設備"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:semi_test",
       "market": "us",
-      "name": "Semiconductor Test & Probe",
+      "name": "半導體測試與探針介面",
       "category": "半導體先進製程",
       "pair_key": "semi_test",
       "description": "ATE testers, probe cards & automated semiconductor test",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Semiconductor Test & Probe",
+      "aliases": [
+        "Semiconductor Test & Probe",
+        "半導體測試與探針介面"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:foundry_fab",
       "market": "us",
-      "name": "Semiconductor Foundries",
+      "name": "晶圓代工與 IDM",
       "category": "半導體先進製程",
       "pair_key": "foundry_fab",
       "description": "Leading-edge and specialty semiconductor foundries",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Semiconductor Foundries",
+      "aliases": [
+        "Semiconductor Foundries",
+        "晶圓代工與 IDM"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:semi_materials",
       "market": "us",
-      "name": "Semi Materials & Power SiC",
+      "name": "半導體材料與碳化矽",
       "category": "半導體先進製程",
       "pair_key": "semi_materials",
       "description": "Specialty gases, CMP slurries, substrates & SiC/GaN",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Semi Materials & Power SiC",
+      "aliases": [
+        "Semi Materials & Power SiC",
+        "半導體材料與碳化矽"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:半導體先進製程"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:pcb_rigid",
@@ -304,7 +719,31 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "High-Layer PCB",
+      "aliases": [
+        "High-Layer PCB",
+        "PCB",
+        "伺服器板",
+        "印刷電路板",
+        "多層板",
+        "高階 PCB / AI 伺服器板"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:pcb_chain",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:ccl",
+          "tw:copper_foil"
+        ],
+        "downstream": [
+          "tw:ai_server",
+          "tw:ai_switch_network"
+        ]
+      }
     },
     {
       "concept_id": "tw:ccl",
@@ -316,7 +755,32 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Copper Clad Laminate (CCL)",
+      "aliases": [
+        "CCL",
+        "Copper Clad Laminate (CCL)",
+        "M8",
+        "M9",
+        "銅箔基板",
+        "銅箔基板 CCL",
+        "高頻高速"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:fiberglass_cloth",
+          "tw:copper_foil"
+        ],
+        "downstream": [
+          "tw:pcb_rigid",
+          "tw:hdi_pcb"
+        ]
+      }
     },
     {
       "concept_id": "tw:abf_substrate",
@@ -328,7 +792,29 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "ABF Substrates",
+      "aliases": [
+        "ABF",
+        "ABF Substrates",
+        "ABF 載板",
+        "IC載板",
+        "載板"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain",
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:fiberglass_cloth"
+        ],
+        "downstream": [
+          "tw:cowos_packaging",
+          "tw:gpu_ecosystem"
+        ]
+      }
     },
     {
       "concept_id": "tw:bt_substrate",
@@ -340,7 +826,28 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "BT Substrates",
+      "aliases": [
+        "BT",
+        "BT Substrates",
+        "BT 載板",
+        "BT載板",
+        "記憶體載板"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:fiberglass_cloth"
+        ],
+        "downstream": [
+          "tw:dram",
+          "tw:nand_flash"
+        ]
+      }
     },
     {
       "concept_id": "tw:hdi_pcb",
@@ -352,7 +859,27 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "HDI PCB",
+      "aliases": [
+        "AI板",
+        "HDI",
+        "HDI PCB",
+        "HDI 高密度板",
+        "高密度連接板"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:ccl"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:fiberglass_cloth",
@@ -364,7 +891,27 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Fiberglass Cloth / Low-Dk",
+      "aliases": [
+        "Fiberglass Cloth / Low-Dk",
+        "Low-Dk",
+        "玻纖布",
+        "玻纖布 / 電子級玻纖",
+        "石英布",
+        "電子級玻纖"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:ccl",
+          "tw:abf_substrate"
+        ]
+      }
     },
     {
       "concept_id": "tw:copper_foil",
@@ -376,31 +923,78 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "HVLP Electronic Copper Foil",
+      "aliases": [
+        "HVLP",
+        "HVLP Electronic Copper Foil",
+        "銅箔",
+        "電子銅箔 / HVLP",
+        "電解銅箔"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:pcb_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:copper_cables"
+        ],
+        "downstream": [
+          "tw:ccl",
+          "tw:pcb_rigid"
+        ]
+      }
     },
     {
       "concept_id": "us:pcb_ems",
       "market": "us",
-      "name": "PCB & High-Tech EMS",
+      "name": "高階 PCB 與電子代工 EMS",
       "category": "PCB 與高階材料",
       "pair_key": "pcb_ems",
       "description": "Advanced PCB fabricators and Tier-1 electronics manufacturing",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "PCB & High-Tech EMS",
+      "aliases": [
+        "PCB & High-Tech EMS",
+        "高階 PCB 與電子代工 EMS"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:PCB 與高階材料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:ccl_materials",
       "market": "us",
-      "name": "Electronic & Composite Materials",
+      "name": "電子與複合特用材料",
       "category": "PCB 與高階材料",
       "pair_key": "ccl_materials",
       "description": "High-frequency laminates, resins & specialty electronic materials",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Electronic & Composite Materials",
+      "aliases": [
+        "Electronic & Composite Materials",
+        "電子與複合特用材料"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:PCB 與高階材料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:dram",
@@ -412,7 +1006,28 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "DRAM & HBM Memory",
+      "aliases": [
+        "DDR5",
+        "DRAM",
+        "DRAM & HBM Memory",
+        "DRAM 記憶體",
+        "HBM",
+        "記憶體"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:memory_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:bt_substrate"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:nand_flash",
@@ -424,7 +1039,26 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "NAND Flash & SSD",
+      "aliases": [
+        "NAND",
+        "NAND Flash & SSD",
+        "NAND Flash / 控制 IC",
+        "SSD",
+        "快閃記憶體",
+        "控制IC"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:memory_chain"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:memory_module_ctrl",
@@ -436,43 +1070,94 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "記憶體模組與封測",
+      "aliases": [
+        "記憶體模組與封測"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:記憶體與儲存"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:dram_hbm",
       "market": "us",
-      "name": "HBM & DRAM Memory",
+      "name": "HBM 與 DRAM 記憶體",
       "category": "記憶體與儲存",
       "pair_key": "hbm_dram",
       "description": "High-Bandwidth Memory (HBM) and DRAM memory leaders",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "HBM & DRAM Memory",
+      "aliases": [
+        "HBM & DRAM Memory",
+        "HBM 與 DRAM 記憶體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:記憶體與儲存"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:nand_ssd",
       "market": "us",
-      "name": "NAND Flash & Enterprise SSD",
+      "name": "NAND Flash 與企業 SSD",
       "category": "記憶體與儲存",
       "pair_key": "nand_ssd",
       "description": "NAND Flash, enterprise NVMe SSDs and flash controllers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "NAND Flash & Enterprise SSD",
+      "aliases": [
+        "NAND Flash & Enterprise SSD",
+        "NAND Flash 與企業 SSD"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:記憶體與儲存"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:data_storage",
       "market": "us",
-      "name": "Data Center Storage & HDD",
+      "name": "資料中心儲存與 HDD",
       "category": "記憶體與儲存",
       "pair_key": "nand_ssd",
       "description": "Nearline HDDs and enterprise all-flash storage arrays",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Data Center Storage & HDD",
+      "aliases": [
+        "Data Center Storage & HDD",
+        "資料中心儲存與 HDD"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:記憶體與儲存"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:cpo_photonics",
@@ -484,7 +1169,33 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "CPO & Silicon Photonics",
+      "aliases": [
+        "1.6T",
+        "800G",
+        "CPO",
+        "CPO & Silicon Photonics",
+        "CPO / 矽光子",
+        "光收發模組",
+        "光纖",
+        "光通訊",
+        "矽光子"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:high_speed_io",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:foundry"
+        ],
+        "downstream": [
+          "tw:ai_switch_network",
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:optical_transceiver",
@@ -496,7 +1207,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "光收發模組 / 光通訊",
+      "aliases": [
+        "光收發模組 / 光通訊"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:光通訊與高速網通"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:high_speed_io",
@@ -508,7 +1231,30 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "High-Speed Interconnect & Connectors",
+      "aliases": [
+        "AEC",
+        "High-Speed Interconnect & Connectors",
+        "PCIe",
+        "線束",
+        "連接器",
+        "銅纜",
+        "高速傳輸",
+        "高速傳輸 / 連接器線束"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:high_speed_io"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:copper_cables"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:ai_switch_network",
@@ -520,43 +1266,118 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Ethernet Switches & Networking",
+      "aliases": [
+        "800G交換器",
+        "AI Ethernet Switches & Networking",
+        "AI 交換器與網通設備",
+        "交換器",
+        "白牌交換器",
+        "網通"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:high_speed_io",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:cpo_photonics",
+          "tw:pcb_rigid"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "us:optical_cpo",
       "market": "us",
-      "name": "Optical Transceivers & Photonics",
+      "name": "光通訊與 CPO 矽光子",
       "category": "光通訊與高速網通",
       "pair_key": "optical_cpo",
       "description": "800G/1.6T optical transceivers, lasers & silicon photonics",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Optical Transceivers & Photonics",
+      "aliases": [
+        "1.6T",
+        "800G",
+        "CPO",
+        "Optical",
+        "Optical Transceivers & Photonics",
+        "Transceiver",
+        "光通訊",
+        "光通訊與 CPO 矽光子",
+        "矽光子"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:high_speed_io",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:semi_materials"
+        ],
+        "downstream": [
+          "us:ai_networking",
+          "us:cloud_hyperscalers"
+        ]
+      }
     },
     {
       "concept_id": "us:high_speed_serdes",
       "market": "us",
-      "name": "High-Speed Interconnect & SerDes",
+      "name": "高速傳輸與 SerDes 連接",
       "category": "光通訊與高速網通",
       "pair_key": "high_speed_io",
       "description": "PCIe retimers, SerDes, AEC cables & high-speed connectors",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "High-Speed Interconnect & SerDes",
+      "aliases": [
+        "High-Speed Interconnect & SerDes",
+        "高速傳輸與 SerDes 連接"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:光通訊與高速網通"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:ai_networking",
       "market": "us",
-      "name": "AI Ethernet & Switching",
+      "name": "AI 高速交換器與網通",
       "category": "光通訊與高速網通",
       "pair_key": "ai_networking",
       "description": "Data center Ethernet switches, NICs & AI fabric networking",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Ethernet & Switching",
+      "aliases": [
+        "AI Ethernet & Switching",
+        "AI 高速交換器與網通"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:光通訊與高速網通"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:liquid_cooling",
@@ -568,7 +1389,30 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Liquid Cooling & Thermal",
+      "aliases": [
+        "CDU",
+        "Liquid Cooling & Thermal",
+        "冷板",
+        "均熱片",
+        "快接頭",
+        "散熱",
+        "水冷",
+        "液冷",
+        "液冷散熱"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:dc_cooling",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:air_cooling",
@@ -580,7 +1424,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "散熱風扇與均熱片",
+      "aliases": [
+        "散熱風扇與均熱片"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:ai_power_supply",
@@ -592,7 +1448,30 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Power Supply & BBU",
+      "aliases": [
+        "AI Power Supply & BBU",
+        "BBU",
+        "UPS",
+        "機櫃電源",
+        "電源供應",
+        "高壓直流",
+        "高瓦數電源供應"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:dc_power",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:passive_components"
+        ],
+        "downstream": [
+          "tw:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "tw:ups_bbu",
@@ -604,7 +1483,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "UPS / BBU 備援電力",
+      "aliases": [
+        "UPS / BBU 備援電力"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:datacenter_infra",
@@ -616,55 +1507,129 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "資料中心機櫃與滑軌",
+      "aliases": [
+        "資料中心機櫃與滑軌"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:liquid_cooling",
       "market": "us",
-      "name": "Data Center Thermal & Liquid Cooling",
+      "name": "液冷與資料中心散熱",
       "category": "資料中心基礎設施",
       "pair_key": "liquid_cooling",
       "description": "Liquid cooling CDU, chillers & thermal management for AI racks",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Data Center Thermal & Liquid Cooling",
+      "aliases": [
+        "CDU",
+        "Data Center Thermal & Liquid Cooling",
+        "HVAC",
+        "Liquid Cooling",
+        "Thermal",
+        "散熱",
+        "液冷",
+        "液冷與資料中心散熱"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:dc_cooling",
+        "theme:ai_infra"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "us:datacenter_reits",
+          "us:ai_server"
+        ]
+      }
     },
     {
       "concept_id": "us:dc_power_ups",
       "market": "us",
-      "name": "Data Center Power & UPS",
+      "name": "資料中心電源與 UPS",
       "category": "資料中心基礎設施",
       "pair_key": "dc_power_ups",
       "description": "Uninterruptible power, switchgear, transformers & backup gensets",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Data Center Power & UPS",
+      "aliases": [
+        "Data Center Power & UPS",
+        "資料中心電源與 UPS"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:datacenter_reits",
       "market": "us",
-      "name": "Data Center REITs & Infra",
+      "name": "資料中心 REITs 與機房",
       "category": "資料中心基礎設施",
       "pair_key": "dc_infra",
       "description": "Colocation data center REITs and hyperscale campus operators",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Data Center REITs & Infra",
+      "aliases": [
+        "Data Center REITs & Infra",
+        "資料中心 REITs 與機房"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:neocloud_ai",
       "market": "us",
-      "name": "AI Cloud / Neocloud",
+      "name": "AI 算力雲 / Neocloud",
       "category": "資料中心基礎設施",
       "pair_key": "dc_infra",
       "description": "GPU-as-a-service specialized AI cloud infrastructure providers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Cloud / Neocloud",
+      "aliases": [
+        "AI Cloud / Neocloud",
+        "AI 算力雲 / Neocloud"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:資料中心基礎設施"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:heavy_electric",
@@ -676,7 +1641,29 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Heavy Electrical & Transformers",
+      "aliases": [
+        "Heavy Electrical & Transformers",
+        "台電強韌電網",
+        "變壓器",
+        "配電盤",
+        "重電",
+        "重電變壓器"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:copper_cables",
+          "tw:steel_metals"
+        ],
+        "downstream": [
+          "tw:smart_grid_power"
+        ]
+      }
     },
     {
       "concept_id": "tw:smart_grid",
@@ -688,7 +1675,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "智慧電網與配電",
+      "aliases": [
+        "智慧電網與配電"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:energy_storage",
@@ -700,7 +1699,28 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Energy Storage & BESS",
+      "aliases": [
+        "BESS",
+        "Energy Storage & BESS",
+        "儲能",
+        "儲能與電力調度",
+        "表後儲能",
+        "電網儲能"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:ev_battery_materials"
+        ],
+        "downstream": [
+          "tw:smart_grid_power"
+        ]
+      }
     },
     {
       "concept_id": "tw:renewable_energy",
@@ -712,79 +1732,205 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Solar & Wind Energy",
+      "aliases": [
+        "Solar & Wind Energy",
+        "再生能源",
+        "太陽能",
+        "綠能",
+        "離岸風電",
+        "風電",
+        "風電 / 太陽能再生能源"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:steel_metals"
+        ],
+        "downstream": [
+          "tw:smart_grid_power"
+        ]
+      }
     },
     {
       "concept_id": "us:power_grid",
       "market": "us",
-      "name": "Power Grid & Electrification",
+      "name": "電力電網與輸配電設備",
       "category": "能源轉型與電力",
       "pair_key": "power_grid",
       "description": "Grid equipment, transmission utilities & electrical infrastructure",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Power Grid & Electrification",
+      "aliases": [
+        "Electrification",
+        "Grid",
+        "Power Grid & Electrification",
+        "Utilities",
+        "變壓器",
+        "重電",
+        "電力電網",
+        "電力電網與輸配電設備"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:copper_mining"
+        ],
+        "downstream": [
+          "us:datacenter_reits"
+        ]
+      }
     },
     {
       "concept_id": "us:nuclear_power",
       "market": "us",
-      "name": "Nuclear Power Utilities",
+      "name": "核能發電公用事業",
       "category": "能源轉型與電力",
       "pair_key": "nuclear_smr",
       "description": "Operating nuclear fleet utilities supplying baseload AI power",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Nuclear Power Utilities",
+      "aliases": [
+        "Nuclear Power Utilities",
+        "核能發電公用事業"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:smr_nuclear",
       "market": "us",
-      "name": "SMR & Next-Gen Nuclear",
+      "name": "SMR 小型模組化核電",
       "category": "能源轉型與電力",
       "pair_key": "nuclear_smr",
       "description": "Small modular reactor developers and nuclear component suppliers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "SMR & Next-Gen Nuclear",
+      "aliases": [
+        "Nuclear",
+        "SMR",
+        "SMR & Next-Gen Nuclear",
+        "SMR 小型模組化核電",
+        "小型核電",
+        "核能"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:uranium_mining"
+        ],
+        "downstream": [
+          "us:nuclear_power"
+        ]
+      }
     },
     {
       "concept_id": "us:uranium_mining",
       "market": "us",
-      "name": "Uranium & Nuclear Fuel",
+      "name": "鈾礦與核燃料供應鏈",
       "category": "能源轉型與電力",
       "pair_key": "nuclear_smr",
       "description": "Uranium miners, conversion and nuclear fuel enrichment",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Uranium & Nuclear Fuel",
+      "aliases": [
+        "URA",
+        "Uranium",
+        "Uranium & Nuclear Fuel",
+        "核燃料",
+        "鈾礦",
+        "鈾礦與核燃料供應鏈"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:power_grid",
+        "theme:materials"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "us:nuclear_power",
+          "us:smr_nuclear"
+        ]
+      }
     },
     {
       "concept_id": "us:energy_storage",
       "market": "us",
-      "name": "Grid Energy Storage & Batteries",
+      "name": "電網儲能與電池系統",
       "category": "能源轉型與電力",
       "pair_key": "energy_storage",
       "description": "Utility-scale battery storage, inverters & microgrid tech",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Grid Energy Storage & Batteries",
+      "aliases": [
+        "Grid Energy Storage & Batteries",
+        "電網儲能與電池系統"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:solar_wind",
       "market": "us",
-      "name": "Solar & Renewable Generation",
+      "name": "太陽能與再生能源",
       "category": "能源轉型與電力",
       "pair_key": "renewables",
       "description": "Utility-scale solar modules, trackers & renewable developers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Solar & Renewable Generation",
+      "aliases": [
+        "Solar & Renewable Generation",
+        "太陽能與再生能源"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:humanoid_robotics",
@@ -796,7 +1942,27 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Humanoid Robotics",
+      "aliases": [
+        "Humanoid Robotics",
+        "人形機器人",
+        "人形機器人供應鏈",
+        "協作機器人",
+        "機器人",
+        "減速機"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:robotics"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:precision_motion",
+          "tw:machine_vision"
+        ],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:industrial_auto",
@@ -808,7 +1974,26 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Industrial Automation",
+      "aliases": [
+        "Industrial Automation",
+        "PLC",
+        "伺服馬達",
+        "工廠自動化",
+        "工業自動化 / PLC",
+        "自動化"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:robotics"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:precision_motion"
+        ],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:machine_vision",
@@ -820,7 +2005,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "機器視覺與光學感測",
+      "aliases": [
+        "機器視覺與光學感測"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:機器人與自動化"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:precision_motion",
@@ -832,43 +2029,94 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "精密傳動元件",
+      "aliases": [
+        "精密傳動元件"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:機器人與自動化"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:humanoid_robotics",
       "market": "us",
-      "name": "Humanoid & Autonomous Robotics",
+      "name": "人形與自主機器人",
       "category": "機器人與自動化",
       "pair_key": "humanoid_robotics",
       "description": "Humanoid robots, warehouse automation & autonomous mobile robots",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Humanoid & Autonomous Robotics",
+      "aliases": [
+        "Humanoid & Autonomous Robotics",
+        "人形與自主機器人"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:機器人與自動化"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:industrial_auto",
       "market": "us",
-      "name": "Industrial Automation & PLC",
+      "name": "工業自動化與 PLC",
       "category": "機器人與自動化",
       "pair_key": "industrial_auto",
       "description": "Factory automation, PLC controls, robotics & motion systems",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Industrial Automation & PLC",
+      "aliases": [
+        "Industrial Automation & PLC",
+        "工業自動化與 PLC"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:機器人與自動化"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:machine_vision",
       "market": "us",
-      "name": "Machine Vision & Sensors",
+      "name": "機器視覺與感測器",
       "category": "機器人與自動化",
       "pair_key": "machine_vision",
       "description": "Industrial machine vision, LiDAR & precision optical sensing",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Machine Vision & Sensors",
+      "aliases": [
+        "Machine Vision & Sensors",
+        "機器視覺與感測器"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:機器人與自動化"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:drones_uav",
@@ -880,7 +2128,28 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Drones & UAV",
+      "aliases": [
+        "Drones & UAV",
+        "UAV",
+        "無人機",
+        "無人機 / 無人載具",
+        "無人載具",
+        "軍用無人機"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:defense_space"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:leo_satellite"
+        ],
+        "downstream": [
+          "tw:defense_aero"
+        ]
+      }
     },
     {
       "concept_id": "tw:leo_satellite",
@@ -892,7 +2161,30 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "LEO Satellite",
+      "aliases": [
+        "LEO",
+        "LEO Satellite",
+        "Starlink",
+        "低軌衛星",
+        "低軌衛星 LEO",
+        "太空",
+        "衛星通訊"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:defense_space"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:pcb_rigid",
+          "tw:ccl"
+        ],
+        "downstream": [
+          "tw:telecom_networking"
+        ]
+      }
     },
     {
       "concept_id": "tw:defense_aero",
@@ -904,67 +2196,157 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Defense & Aerospace",
+      "aliases": [
+        "Defense & Aerospace",
+        "國防",
+        "國防軍工與航太",
+        "航太",
+        "軍工",
+        "造船",
+        "飛彈"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:defense_space"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:drones_uav",
       "market": "us",
-      "name": "Drones, UAV & Counter-UAS",
+      "name": "無人機與反無人機系統",
       "category": "航太、軍工與低空",
       "pair_key": "drones_uav",
       "description": "Tactical drones, loitering munitions, eVTOL & counter-UAS",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Drones, UAV & Counter-UAS",
+      "aliases": [
+        "Drones, UAV & Counter-UAS",
+        "無人機與反無人機系統"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航太、軍工與低空"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:leo_satellite",
       "market": "us",
-      "name": "LEO Satellites & Space Comms",
+      "name": "低軌衛星與太空通訊",
       "category": "航太、軍工與低空",
       "pair_key": "leo_satellite",
       "description": "Low-earth orbit satellite constellations & direct-to-cell comms",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "LEO Satellites & Space Comms",
+      "aliases": [
+        "LEO",
+        "LEO Satellites & Space Comms",
+        "Satellite",
+        "Space",
+        "低軌衛星",
+        "低軌衛星與太空通訊",
+        "衛星通訊"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:defense_space"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:commercial_space"
+        ],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:defense_primes",
       "market": "us",
-      "name": "Defense Primes & Aerospace",
+      "name": "國防軍工與航太巨頭",
       "category": "航太、軍工與低空",
       "pair_key": "defense_aero",
       "description": "Tier-1 defense contractors, jet engines & aerospace systems",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Defense Primes & Aerospace",
+      "aliases": [
+        "Defense Primes & Aerospace",
+        "國防軍工與航太巨頭"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航太、軍工與低空"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:defense_tech",
       "market": "us",
-      "name": "Defense Tech & AI Warfare",
+      "name": "國防科技與 AI 戰術軟體",
       "category": "航太、軍工與低空",
       "pair_key": "defense_aero",
       "description": "Autonomous defense software, ISR intelligence & tactical tech",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Defense Tech & AI Warfare",
+      "aliases": [
+        "Defense Tech & AI Warfare",
+        "國防科技與 AI 戰術軟體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航太、軍工與低空"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:commercial_space",
       "market": "us",
-      "name": "Commercial Space & Launch",
+      "name": "商業太空與火箭發射",
       "category": "航太、軍工與低空",
       "pair_key": "leo_satellite",
       "description": "Orbital launch providers, spacecraft & lunar infrastructure",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Commercial Space & Launch",
+      "aliases": [
+        "Commercial Space & Launch",
+        "商業太空與火箭發射"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航太、軍工與低空"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:ai_agent_software",
@@ -976,7 +2358,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI 軟體與企業應用",
+      "aliases": [
+        "AI 軟體與企業應用"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:cloud_it_services",
@@ -988,7 +2382,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "雲端與資訊服務",
+      "aliases": [
+        "雲端與資訊服務"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:cybersecurity",
@@ -1000,7 +2406,23 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Cybersecurity",
+      "aliases": [
+        "Cybersecurity",
+        "端點防護",
+        "資安",
+        "資訊安全",
+        "零信任"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:software"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:fintech_payments",
@@ -1012,79 +2434,169 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "金融科技與第三方支付",
+      "aliases": [
+        "金融科技與第三方支付"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:ai_agent_enterprise",
       "market": "us",
-      "name": "AI Agents & Enterprise AI",
+      "name": "AI Agent 與企業 AI 平台",
       "category": "軟體、資安與金融科技",
       "pair_key": "ai_agent_saas",
       "description": "Enterprise AI platforms, agentic workflows & data analytics",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "AI Agents & Enterprise AI",
+      "aliases": [
+        "AI Agent 與企業 AI 平台",
+        "AI Agents & Enterprise AI"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:cloud_hyperscalers",
       "market": "us",
-      "name": "Cloud Hyperscalers",
+      "name": "雲端巨頭 Hyperscalers",
       "category": "軟體、資安與金融科技",
       "pair_key": "cloud_infra",
       "description": "Global hyperscale public cloud & foundation AI platforms",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Cloud Hyperscalers",
+      "aliases": [
+        "Cloud Hyperscalers",
+        "雲端巨頭 Hyperscalers"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:vertical_saas",
       "market": "us",
-      "name": "Enterprise & Vertical SaaS",
+      "name": "企業與垂直 SaaS 軟體",
       "category": "軟體、資安與金融科技",
       "pair_key": "ai_agent_saas",
       "description": "Mission-critical B2B cloud software & developer tools",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Enterprise & Vertical SaaS",
+      "aliases": [
+        "Enterprise & Vertical SaaS",
+        "企業與垂直 SaaS 軟體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:cybersecurity",
       "market": "us",
-      "name": "Cybersecurity",
+      "name": "資訊安全 Cybersecurity",
       "category": "軟體、資安與金融科技",
       "pair_key": "cybersecurity",
       "description": "Zero-trust, cloud security, endpoint & identity protection",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Cybersecurity",
+      "aliases": [
+        "Cybersecurity",
+        "資訊安全 Cybersecurity"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:fintech_payments",
       "market": "us",
-      "name": "Fintech & Digital Payments",
+      "name": "金融科技與數位支付",
       "category": "軟體、資安與金融科技",
       "pair_key": "fintech",
       "description": "Payment networks, merchant acquiring & modern fintech rails",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Fintech & Digital Payments",
+      "aliases": [
+        "Fintech & Digital Payments",
+        "金融科技與數位支付"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:digital_brokers",
       "market": "us",
-      "name": "Capital Markets & Digital Brokers",
+      "name": "資本市場與數位券商",
       "category": "軟體、資安與金融科技",
       "pair_key": "fintech",
       "description": "Retail/institutional brokerages, exchanges & wealth platforms",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Capital Markets & Digital Brokers",
+      "aliases": [
+        "Capital Markets & Digital Brokers",
+        "資本市場與數位券商"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:軟體、資安與金融科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:ev_supply_chain",
@@ -1096,7 +2608,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "電動車供應鏈",
+      "aliases": [
+        "電動車供應鏈"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:adas_auto_semi",
@@ -1108,7 +2632,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "自駕 ADAS / 車用電子",
+      "aliases": [
+        "自駕 ADAS / 車用電子"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:ev_battery_materials",
@@ -1120,43 +2656,94 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "電池材料與儲能電芯",
+      "aliases": [
+        "電池材料與儲能電芯"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:ev_oem",
       "market": "us",
-      "name": "Electric Vehicles OEM",
+      "name": "電動車整車 OEM",
       "category": "智慧移動與車電",
       "pair_key": "ev_auto",
       "description": "Pure-play and leading electric vehicle manufacturers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Electric Vehicles OEM",
+      "aliases": [
+        "Electric Vehicles OEM",
+        "電動車整車 OEM"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:autonomous_driving",
       "market": "us",
-      "name": "Autonomous Driving & Robotaxi",
+      "name": "自動駕駛與 Robotaxi",
       "category": "智慧移動與車電",
       "pair_key": "autonomous_driving",
       "description": "Self-driving software, robotaxis, ADAS & LiDAR systems",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Autonomous Driving & Robotaxi",
+      "aliases": [
+        "Autonomous Driving & Robotaxi",
+        "自動駕駛與 Robotaxi"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:auto_semiconductors",
       "market": "us",
-      "name": "Automotive Semiconductors",
+      "name": "車用與類比半導體",
       "category": "智慧移動與車電",
       "pair_key": "autonomous_driving",
       "description": "Auto MCUs, SiC power semis, radar & cockpit chips",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Automotive Semiconductors",
+      "aliases": [
+        "Automotive Semiconductors",
+        "車用與類比半導體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:biotech_new_drugs",
@@ -1168,7 +2755,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "台灣新藥研發",
+      "aliases": [
+        "台灣新藥研發"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:cdmo_pharma",
@@ -1180,7 +2779,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "CDMO 委託製造與學名藥",
+      "aliases": [
+        "CDMO 委託製造與學名藥"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:medtech_devices",
@@ -1192,67 +2803,148 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "高階醫材與精準檢測",
+      "aliases": [
+        "高階醫材與精準檢測"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:glp1_metabolic",
       "market": "us",
-      "name": "GLP-1 & Obesity / Metabolic",
+      "name": "GLP-1 與代謝減重療法",
       "category": "精準醫療與生技",
       "pair_key": "glp1_metabolic",
       "description": "GLP-1 / incretin obesity, diabetes & metabolic drug leaders",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "GLP-1 & Obesity / Metabolic",
+      "aliases": [
+        "GLP-1",
+        "GLP-1 & Obesity / Metabolic",
+        "GLP-1 與代謝減重療法",
+        "Obesity",
+        "代謝疾病",
+        "減肥藥"
+      ],
+      "level": "L4",
+      "parent_ids": [
+        "theme:biotech"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:adc_oncology",
       "market": "us",
-      "name": "ADC & Targeted Oncology",
+      "name": "ADC 抗體藥物複合體",
       "category": "精準醫療與生技",
       "pair_key": "oncology_biotech",
       "description": "Antibody-drug conjugates (ADC) & precision cancer therapies",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "ADC & Targeted Oncology",
+      "aliases": [
+        "ADC & Targeted Oncology",
+        "ADC 抗體藥物複合體"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:cancer_therapeutics",
       "market": "us",
-      "name": "Oncology & Immuno-Biotech",
+      "name": "腫瘤新藥與免疫生技",
       "category": "精準醫療與生技",
       "pair_key": "oncology_biotech",
       "description": "Commercial oncology, bispecifics & immunotherapy pharma",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Oncology & Immuno-Biotech",
+      "aliases": [
+        "Oncology & Immuno-Biotech",
+        "腫瘤新藥與免疫生技"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:cell_gene_therapy",
       "market": "us",
-      "name": "Cell, Gene & RNA Editing",
+      "name": "細胞與基因編輯療法",
       "category": "精準醫療與生技",
       "pair_key": "oncology_biotech",
       "description": "CRISPR gene editing, RNAi and CAR-T cell therapeutics",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Cell, Gene & RNA Editing",
+      "aliases": [
+        "Cell, Gene & RNA Editing",
+        "細胞與基因編輯療法"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:medtech_surgical",
       "market": "us",
-      "name": "MedTech & Surgical Robotics",
+      "name": "高階醫材與手術機器人",
       "category": "精準醫療與生技",
       "pair_key": "medtech",
       "description": "Surgical robots, cardiovascular devices & diagnostics",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "MedTech & Surgical Robotics",
+      "aliases": [
+        "MedTech & Surgical Robotics",
+        "高階醫材與手術機器人"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:copper_cables",
@@ -1264,7 +2956,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "銅概念 / 電力線纜",
+      "aliases": [
+        "銅概念 / 電力線纜"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:steel_metals",
@@ -1276,7 +2980,19 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "鋼鐵與不鏽鋼",
+      "aliases": [
+        "鋼鐵與不鏽鋼"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:specialty_materials",
@@ -1288,259 +3004,1240 @@
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "特用化學與關鍵材料",
+      "aliases": [
+        "特用化學與關鍵材料"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:gold_mining",
       "market": "us",
-      "name": "Gold Miners & Royalties",
+      "name": "黃金礦業與權利金",
       "category": "貴金屬與戰略原物料",
       "pair_key": "gold_silver",
       "description": "Senior/mid-tier gold producers and streaming royalty companies",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Gold Miners & Royalties",
+      "aliases": [
+        "Gold Miners & Royalties",
+        "黃金礦業與權利金"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:silver_mining",
       "market": "us",
-      "name": "Silver Miners",
+      "name": "白銀礦業",
       "category": "貴金屬與戰略原物料",
       "pair_key": "gold_silver",
       "description": "Primary silver miners and precious metal streamers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Silver Miners",
+      "aliases": [
+        "Silver Miners",
+        "白銀礦業"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:copper_mining",
       "market": "us",
-      "name": "Copper & Base Metals",
+      "name": "銅礦與基本金屬",
       "category": "貴金屬與戰略原物料",
       "pair_key": "copper_metals",
       "description": "Pure-play and diversified copper mining leaders",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Copper & Base Metals",
+      "aliases": [
+        "Copper & Base Metals",
+        "銅礦與基本金屬"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:rare_earth_critical",
       "market": "us",
-      "name": "Rare Earths & Critical Minerals",
+      "name": "稀土與戰略關鍵礦物",
       "category": "貴金屬與戰略原物料",
       "pair_key": "critical_minerals",
       "description": "Rare earth elements, antimony, tungsten & critical supply chains",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Rare Earths & Critical Minerals",
+      "aliases": [
+        "Rare Earths & Critical Minerals",
+        "稀土與戰略關鍵礦物"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:lithium_battery",
       "market": "us",
-      "name": "Lithium & Battery Minerals",
+      "name": "鋰礦與電池關鍵材料",
       "category": "貴金屬與戰略原物料",
       "pair_key": "lithium_battery",
       "description": "Lithium extraction, refining and battery-grade chemicals",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Lithium & Battery Minerals",
+      "aliases": [
+        "Lithium & Battery Minerals",
+        "鋰礦與電池關鍵材料"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:steel_aluminum",
       "market": "us",
-      "name": "Steel & Aluminum",
+      "name": "鋼鐵與鋁業",
       "category": "貴金屬與戰略原物料",
       "pair_key": "steel_metals",
       "description": "Domestic electric-arc steelmakers and aluminum producers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Steel & Aluminum",
+      "aliases": [
+        "Steel & Aluminum",
+        "鋼鐵與鋁業"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:貴金屬與戰略原物料"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:construction_assets",
       "market": "tw",
       "name": "營建與資產開發",
-      "category": "前瞻科技與傳統景氣",
+      "category": "金融與不動產",
       "pair_key": "homebuilders",
       "description": "住宅建商、商辦開發與廠辦營造工程",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "營建與資產開發",
+      "aliases": [
+        "營建與資產開發"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:container_shipping",
       "market": "tw",
       "name": "貨櫃航運",
-      "category": "前瞻科技與傳統景氣",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "shipping",
       "description": "遠洋與近洋貨櫃航運業者",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "貨櫃航運",
+      "aliases": [
+        "貨櫃航運"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:bulk_shipping",
       "market": "tw",
       "name": "散裝航運",
-      "category": "前瞻科技與傳統景氣",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "shipping",
       "description": "BDI 海岬型/巴拿馬型/輕便型散裝船隊",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "散裝航運",
+      "aliases": [
+        "散裝航運"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:airlines_travel",
       "market": "tw",
       "name": "航空客貨運",
-      "category": "前瞻科技與傳統景氣",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "airlines",
       "description": "國際客運、AI 伺服器空運貨運與航太餐飲",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "航空客貨運",
+      "aliases": [
+        "航空客貨運"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:financial_holdings",
       "market": "tw",
       "name": "金控與高股息金融",
-      "category": "前瞻科技與傳統景氣",
+      "category": "金融與不動產",
       "pair_key": "financials_alt",
       "description": "大型壽險金控、銀行金控與證券龍頭",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "金控與高股息金融",
+      "aliases": [
+        "金控與高股息金融"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:machine_tools",
       "market": "tw",
       "name": "工具機與精密機械",
-      "category": "前瞻科技與傳統景氣",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "industrial_auto",
       "description": "CNC 工具機、綜合加工機與精密零件",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "工具機與精密機械",
+      "aliases": [
+        "工具機與精密機械"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "tw:petrochem_plastics",
       "market": "tw",
       "name": "塑化與基礎化工",
-      "category": "前瞻科技與傳統景氣",
+      "category": "消費、內需與傳產",
       "pair_key": "energy_petro",
       "description": "上游石化裂解、泛用樹脂與工程塑膠",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "塑化與基礎化工",
+      "aliases": [
+        "塑化與基礎化工"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:quantum_computing",
       "market": "us",
-      "name": "Quantum Computing",
-      "category": "前瞻科技與傳統景氣",
+      "name": "量子運算",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "quantum_computing",
       "description": "Pure-play and hyperscale quantum computing systems",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Quantum Computing",
+      "aliases": [
+        "QTUM",
+        "Quantum",
+        "Quantum Computing",
+        "量子運算",
+        "量子電腦"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:frontier"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:homebuilders",
       "market": "us",
-      "name": "US Homebuilders",
-      "category": "前瞻科技與傳統景氣",
+      "name": "美國住宅營建商",
+      "category": "金融與不動產",
       "pair_key": "homebuilders",
       "description": "National residential homebuilders and building products",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "US Homebuilders",
+      "aliases": [
+        "US Homebuilders",
+        "美國住宅營建商"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:shipping_maritime",
       "market": "us",
-      "name": "Maritime & Tanker Shipping",
-      "category": "前瞻科技與傳統景氣",
+      "name": "遠洋航運與油輪",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "shipping",
       "description": "Dry bulk, container, LNG & crude tanker shipping",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Maritime & Tanker Shipping",
+      "aliases": [
+        "Maritime & Tanker Shipping",
+        "遠洋航運與油輪"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:airlines",
       "market": "us",
-      "name": "US Airlines",
-      "category": "前瞻科技與傳統景氣",
+      "name": "美國航空客貨運",
+      "category": "航運、工業與前瞻科技",
       "pair_key": "airlines",
       "description": "Major legacy and low-cost passenger/cargo airlines",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "US Airlines",
+      "aliases": [
+        "US Airlines",
+        "美國航空客貨運"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:oil_gas_ep",
       "market": "us",
-      "name": "Oil & Gas E&P / Integrated",
-      "category": "前瞻科技與傳統景氣",
+      "name": "油氣開採與綜合石油",
+      "category": "能源轉型與電力",
       "pair_key": "energy_petro",
       "description": "Integrated energy majors, shale E&P and oilfield services",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Oil & Gas E&P / Integrated",
+      "aliases": [
+        "Oil & Gas E&P / Integrated",
+        "油氣開採與綜合石油"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:lng_midstream",
       "market": "us",
-      "name": "LNG & Energy Midstream",
-      "category": "前瞻科技與傳統景氣",
+      "name": "LNG 與能源中游管線",
+      "category": "能源轉型與電力",
       "pair_key": "energy_petro",
       "description": "Natural gas pipelines, NGL midstream & LNG export terminals",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "LNG & Energy Midstream",
+      "aliases": [
+        "LNG & Energy Midstream",
+        "LNG 與能源中游管線"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:alt_asset_managers",
       "market": "us",
-      "name": "Alternative Asset Managers",
-      "category": "前瞻科技與傳統景氣",
+      "name": "另類資產管理與私募",
+      "category": "金融與不動產",
       "pair_key": "financials_alt",
       "description": "Private equity, private credit & infrastructure asset managers",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "Alternative Asset Managers",
+      "aliases": [
+        "Alternative Asset Managers",
+        "另類資產管理與私募"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
     },
     {
       "concept_id": "us:insurance_leaders",
       "market": "us",
-      "name": "P&C & Specialty Insurance",
-      "category": "前瞻科技與傳統景氣",
+      "name": "產險與專業保險",
+      "category": "金融與不動產",
       "pair_key": "financials_alt",
       "description": "Property-casualty insurers and specialty underwriters",
       "status": "ACTIVE",
       "merged_into": "",
       "created_at": "2024-01-01",
-      "updated_at": "2026-12-23"
+      "updated_at": "2026-12-24",
+      "name_en": "P&C & Specialty Insurance",
+      "aliases": [
+        "P&C & Specialty Insurance",
+        "產險與專業保險"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      }
+    },
+    {
+      "concept_id": "tw:passive_components",
+      "market": "tw",
+      "name": "被動元件 (MLCC/電感)",
+      "name_en": "Passive Components",
+      "category": "PCB 與高階材料",
+      "pair_key": "passive_components",
+      "description": "積層陶瓷電容 MLCC、電感、電阻與石英元件",
+      "aliases": [
+        "被動元件",
+        "MLCC",
+        "電感",
+        "電阻",
+        "石英元件"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:PCB 與高階材料"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:specialty_materials"
+        ],
+        "downstream": [
+          "tw:ai_server",
+          "tw:auto_parts"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:semiconductor_ic_design",
+      "market": "tw",
+      "name": "IC 設計族群",
+      "name_en": "Taiwan IC Design",
+      "category": "半導體先進製程",
+      "pair_key": "ic_design",
+      "description": "消費性、網通、車用與電源管理晶片設計",
+      "aliases": [
+        "IC設計",
+        "Fabless",
+        "電源管理IC",
+        "驅動IC",
+        "網通IC"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:silicon_ip",
+          "tw:foundry"
+        ],
+        "downstream": [
+          "tw:semiconductor_osat"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:semiconductor_osat",
+      "market": "tw",
+      "name": "半導體封裝測試 OSAT",
+      "name_en": "Semiconductor OSAT",
+      "category": "半導體先進製程",
+      "pair_key": "advanced_packaging",
+      "description": "IC 封裝、晶圓測試、導線架與封測材料",
+      "aliases": [
+        "封測",
+        "OSAT",
+        "封裝測試",
+        "導線架"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:semi_chain"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:foundry",
+          "tw:probe_testing"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:panel_display",
+      "market": "tw",
+      "name": "面板與光電顯示",
+      "name_en": "Display Panels & Optoelectronics",
+      "category": "PCB 與高階材料",
+      "pair_key": "",
+      "description": "TFT-LCD、OLED、MicroLED 面板與光學膜材",
+      "aliases": [
+        "面板",
+        "光電",
+        "MicroLED",
+        "背光模組",
+        "觸控面板"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:PCB 與高階材料"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:specialty_materials"
+        ],
+        "downstream": [
+          "tw:ai_pc"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:telecom_networking",
+      "market": "tw",
+      "name": "電信營運與網通設備",
+      "name_en": "Telecom & Networking",
+      "category": "光通訊與高速網通",
+      "pair_key": "telecom_media",
+      "description": "電信營運商、Wi-Fi 7、5G 基地台與寬頻網通設備",
+      "aliases": [
+        "網通",
+        "電信",
+        "Wi-Fi 7",
+        "5G",
+        "寬頻設備"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:光通訊與高速網通"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:cpo_photonics"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:smart_grid_power",
+      "market": "tw",
+      "name": "智慧電網與輸配電",
+      "name_en": "Smart Grid & Power Distribution",
+      "category": "能源轉型與電力",
+      "pair_key": "power_grid",
+      "description": "智慧電表、輸配電工程、汽電共生與強韌電網",
+      "aliases": [
+        "智慧電網",
+        "強韌電網",
+        "輸配電",
+        "智慧電表",
+        "汽電共生"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:power_grid"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:heavy_electric",
+          "tw:copper_cables"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:green_recycling",
+      "market": "tw",
+      "name": "綠能環保與資源循環",
+      "name_en": "Green Energy & Recycling",
+      "category": "能源轉型與電力",
+      "pair_key": "",
+      "description": "廢棄物處理、水資源回收、貴金屬再生與碳權服務",
+      "aliases": [
+        "綠能環保",
+        "資源回收",
+        "水資源",
+        "循環經濟"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:能源轉型與電力"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:system_integration",
+      "market": "tw",
+      "name": "系統整合與企業軟體",
+      "name_en": "System Integration & Enterprise Software",
+      "category": "軟體、資安與金融科技",
+      "pair_key": "enterprise_saas",
+      "description": "企業數位轉型、ERP、系統整合 SI 與金融軟體服務",
+      "aliases": [
+        "系統整合",
+        "SI",
+        "資訊服務",
+        "企業軟體",
+        "ERP",
+        "數位轉型"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:software"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:cloud_it_services"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:auto_parts",
+      "market": "tw",
+      "name": "汽車零組件與售後 AM",
+      "name_en": "Auto Parts & Aftermarket",
+      "category": "智慧移動與車電",
+      "pair_key": "auto_parts",
+      "description": "車燈、AM 碰撞件、輪胎、扣件與車用機構零組件",
+      "aliases": [
+        "汽車零組件",
+        "AM",
+        "車燈",
+        "輪胎",
+        "車電"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:智慧移動與車電"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:steel_metals"
+        ],
+        "downstream": [
+          "tw:ev_supply_chain"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:food_beverage",
+      "market": "tw",
+      "name": "食品飲料與內需民生",
+      "name_en": "Food & Beverage",
+      "category": "消費、內需與傳產",
+      "pair_key": "food_staples",
+      "description": "食品加工、大宗穀物油脂、飲料與連鎖超商供應鏈",
+      "aliases": [
+        "食品",
+        "飲料",
+        "民生消費",
+        "內需"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "tw:retail_ecommerce"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:textile_apparel",
+      "market": "tw",
+      "name": "紡織機能布與製鞋代工",
+      "name_en": "Textiles & Footwear",
+      "category": "消費、內需與傳產",
+      "pair_key": "consumer_retail",
+      "description": "成衣代工、機能布料、化纖原料與運動鞋代工",
+      "aliases": [
+        "紡織",
+        "成衣",
+        "製鞋",
+        "機能布"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:petrochem_plastics"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:retail_ecommerce",
+      "market": "tw",
+      "name": "貿易百貨與電商通路",
+      "name_en": "Retail & E-Commerce",
+      "category": "消費、內需與傳產",
+      "pair_key": "consumer_retail",
+      "description": "百貨零售、超商量販、電子商務與消費品牌通路",
+      "aliases": [
+        "百貨",
+        "零售",
+        "電商",
+        "通路",
+        "貿易百貨"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "tw:food_beverage"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "tw:tourism_gaming",
+      "market": "tw",
+      "name": "觀光餐飲與文創遊戲",
+      "name_en": "Tourism, Dining & Gaming",
+      "category": "消費、內需與傳產",
+      "pair_key": "restaurants_leisure",
+      "description": "連鎖餐飲、飯店旅行社、線上遊戲與文創娛樂",
+      "aliases": [
+        "觀光",
+        "餐飲",
+        "飯店",
+        "遊戲",
+        "文創",
+        "旅遊"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:money_center_banks",
+      "market": "us",
+      "name": "大型銀行與區域銀行",
+      "name_en": "US Banks & Regional Banks",
+      "category": "金融與不動產",
+      "pair_key": "banks_financials",
+      "description": "Money center banks, investment banks, and regional commercial banks",
+      "aliases": [
+        "銀行",
+        "美國銀行",
+        "區域銀行",
+        "Banks",
+        "JPM",
+        "BAC",
+        "GS"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:reits_real_estate",
+      "market": "us",
+      "name": "不動產信託 REITs",
+      "name_en": "REITs & Commercial Real Estate",
+      "category": "金融與不動產",
+      "pair_key": "real_estate_reits",
+      "description": "Industrial, retail, healthcare, residential REITs & real estate operators",
+      "aliases": [
+        "REITs",
+        "不動產",
+        "房地產信託",
+        "Real Estate"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:金融與不動產"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:homebuilders"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:consumer_retail",
+      "market": "us",
+      "name": "消費零售與電商",
+      "name_en": "Consumer Retail & E-Commerce",
+      "category": "消費、內需與傳產",
+      "pair_key": "consumer_retail",
+      "description": "Omnichannel retailers, specialty retail, apparel & e-commerce marketplaces",
+      "aliases": [
+        "零售",
+        "電商",
+        "消費",
+        "Retail",
+        "Apparel",
+        "E-Commerce"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:food_staples",
+      "market": "us",
+      "name": "食品飲料與必需消費",
+      "name_en": "Food, Beverage & Consumer Staples",
+      "category": "消費、內需與傳產",
+      "pair_key": "food_staples",
+      "description": "Packaged foods, beverages, household essentials & grocery staples",
+      "aliases": [
+        "食品",
+        "飲料",
+        "必需消費",
+        "Staples",
+        "Food",
+        "Beverage"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "us:consumer_retail"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:restaurants_leisure",
+      "market": "us",
+      "name": "餐飲旅宿與休閒娛樂",
+      "name_en": "Restaurants, Hotels & Leisure",
+      "category": "消費、內需與傳產",
+      "pair_key": "restaurants_leisure",
+      "description": "Restaurant chains, hotels, cruise lines, gaming & experiential leisure",
+      "aliases": [
+        "餐飲",
+        "飯店",
+        "郵輪",
+        "觀光",
+        "Restaurants",
+        "Hotels",
+        "Leisure",
+        "Gaming"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:消費、內需與傳產"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:pharma_biotech",
+      "market": "us",
+      "name": "大型製藥與綜合生技",
+      "name_en": "Big Pharma & Diversified Biotech",
+      "category": "精準醫療與生技",
+      "pair_key": "biotech_pharma",
+      "description": "Major pharmaceutical manufacturers, clinical biopharma & drug pipelines",
+      "aliases": [
+        "製藥",
+        "生技",
+        "新藥",
+        "Pharma",
+        "Biotech"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "theme:biotech"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "us:healthcare_services"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:healthcare_services",
+      "market": "us",
+      "name": "醫療保險與健康照護服務",
+      "name_en": "Healthcare Services & Managed Care",
+      "category": "精準醫療與生技",
+      "pair_key": "",
+      "description": "Managed care insurers, hospitals, clinical labs & pharmacy benefit services",
+      "aliases": [
+        "醫療服務",
+        "健保",
+        "醫院",
+        "Managed Care",
+        "Healthcare"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:精準醫療與生技"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:pharma_biotech",
+          "us:medtech_surgical"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:railroads_logistics",
+      "market": "us",
+      "name": "鐵路貨運與綜合物流",
+      "name_en": "Railroads, Trucking & Logistics",
+      "category": "航運、工業與前瞻科技",
+      "pair_key": "",
+      "description": "Class I railroads, LTL trucking, parcel delivery & supply chain logistics",
+      "aliases": [
+        "鐵路",
+        "貨運",
+        "物流",
+        "Railroads",
+        "Trucking",
+        "Logistics"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [],
+        "downstream": [
+          "us:consumer_retail"
+        ]
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:industrial_machinery",
+      "market": "us",
+      "name": "重型機械與基礎工程設備",
+      "name_en": "Heavy Machinery & Construction Equipment",
+      "category": "航運、工業與前瞻科技",
+      "pair_key": "industrial_machinery",
+      "description": "Construction machinery, agricultural equipment, HVAC & industrial engines",
+      "aliases": [
+        "重型機械",
+        "工程機械",
+        "工業設備",
+        "Machinery",
+        "CAT",
+        "DE"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:航運、工業與前瞻科技"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:steel_aluminum"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
+    },
+    {
+      "concept_id": "us:telecom_media",
+      "market": "us",
+      "name": "電信營運與串流媒體",
+      "name_en": "Telecom & Streaming Media",
+      "category": "光通訊與高速網通",
+      "pair_key": "telecom_media",
+      "description": "Wireless carriers, broadband cable, streaming video & digital media",
+      "aliases": [
+        "電信",
+        "串流",
+        "媒體",
+        "Telecom",
+        "Media",
+        "Streaming"
+      ],
+      "level": "L3",
+      "parent_ids": [
+        "cat:光通訊與高速網通"
+      ],
+      "supply_chain": {
+        "upstream": [
+          "us:ai_networking"
+        ],
+        "downstream": []
+      },
+      "status": "ACTIVE",
+      "merged_into": "",
+      "created_at": "2024-01-01",
+      "updated_at": "2026-12-24"
     }
   ]
 }
