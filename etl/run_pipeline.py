@@ -353,6 +353,112 @@ def _export_alpha_radar_contract(tax: dict[str, Any]) -> None:
     _write_json(SITE_DATA_DIR / "alpha_radar_concepts.json", contract)
 
 
+
+def _parse_utc_ts(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    s = str(ts).strip()
+    if not s:
+        return None
+    if s.endswith(" UTC"):
+        s = s[:-4].strip() + "+00:00"
+    elif s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    elif len(s) == 10 and s[4] == "-" and s[7] == "-":
+        s = s + "T00:00:00+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _compute_data_lag_hours(latest_candle_utc: str | None, now_dt: datetime | None = None) -> float | None:
+    dt = _parse_utc_ts(latest_candle_utc)
+    if dt is None:
+        return None
+    now = now_dt or datetime.now(timezone.utc)
+    return round(max(0.0, (now - dt).total_seconds() / 3600.0), 2)
+
+
+def _classify_freshness(
+    market: str,
+    lag_hours: float | None,
+    integrity_status: str,
+    live_ok: bool = True,
+) -> str:
+    m = market.lower()
+    if not live_ok or integrity_status in ("FAIL", "STALE"):
+        return "STALE"
+    if lag_hours is None:
+        return "STALE"
+    if m == "crypto":
+        # 24/7 market: 4H closed candle + 2H grace -> >6.0h is ALWAYS STALE (never MARKET_CLOSED_EXPECTED)
+        return "FRESH" if lag_hours <= 6.0 else "STALE"
+    # Equity markets (TW/US/Global): allow weekend/holiday closures up to ~108h
+    if lag_hours <= 36.0:
+        return "FRESH"
+    if lag_hours <= 120.0:
+        return "MARKET_CLOSED_EXPECTED"
+    return "STALE"
+
+
+def _verify_market_file_consistency(market: str, expected_count: int | None = None) -> dict[str, Any]:
+    """Verify manifest/latest/index/shard consistency for a market on disk."""
+    m = market.lower()
+    latest_path = SITE_DATA_DIR / f"latest_{m}.json"
+    chart_dir = SITE_DATA_DIR / "charts" / m
+    issues: list[str] = []
+    latest_count: int | None = None
+    latest_watermark: str | None = None
+    if not latest_path.exists():
+        issues.append(f"missing_file:{latest_path.name}")
+    else:
+        try:
+            payload = json.loads(latest_path.read_text(encoding="utf-8"))
+            stocks = payload.get("stocks")
+            if isinstance(stocks, list):
+                latest_count = len(stocks)
+            latest_watermark = payload.get("as_of_4h_utc") if m == "crypto" else payload.get("as_of_date")
+        except Exception as exc:
+            issues.append(f"corrupt_json:{latest_path.name}:{exc}")
+
+    if expected_count is not None and latest_count is not None and latest_count != expected_count:
+        issues.append(f"count_mismatch:manifest={expected_count},latest={latest_count}")
+
+    shard_files = sorted(chart_dir.glob("s*.json")) if chart_dir.exists() else []
+    if m in ("crypto", "tw", "us") and len(shard_files) == 0:
+        issues.append(f"missing_shards:charts/{m}")
+
+    index_count: int | None = None
+    if m == "crypto":
+        idx_path = SITE_DATA_DIR / "crypto_chart_index.json"
+        if not idx_path.exists():
+            issues.append("missing_file:crypto_chart_index.json")
+        else:
+            try:
+                idx_obj = json.loads(idx_path.read_text(encoding="utf-8"))
+                sym_map = idx_obj.get("symbols") if isinstance(idx_obj, dict) else None
+                if isinstance(sym_map, dict):
+                    index_count = len(sym_map)
+                    if latest_count is not None and index_count != latest_count:
+                        issues.append(f"index_count_mismatch:index={index_count},latest={latest_count}")
+            except Exception as exc:
+                issues.append(f"corrupt_json:crypto_chart_index.json:{exc}")
+
+    return {
+        "status": "PASS" if not issues else "FAIL",
+        "latest_file_exists": latest_path.exists(),
+        "latest_count": latest_count,
+        "latest_watermark": latest_watermark,
+        "shard_files_count": len(shard_files),
+        "index_count": index_count,
+        "issues": issues,
+    }
+
+
 def run_tw_pipeline(
     conn: sqlite3.Connection,
     tax: dict[str, Any],
@@ -393,14 +499,48 @@ def run_tw_pipeline(
         upsert_daily_bars(conn, "TPEX:TWOII", official["tpex_idx_bars"])
     conn.commit()
 
-    official_rows = official["daily_rows"]
-    if not official_rows:
-        latest_d = conn.execute("SELECT MAX(trade_date) FROM tw_official_daily").fetchone()[0]
-        if latest_d:
-            official_rows = [
+    official_rows = list(official["daily_rows"])
+    twse_live = [r for r in official_rows if (r.get("board") or "").upper() == "TWSE"]
+    tpex_live = [r for r in official_rows if (r.get("board") or "").upper() == "TPEX"]
+    board_fallback_used: list[str] = []
+
+    if len(twse_live) < 800:
+        latest_twse_d = conn.execute(
+            "SELECT MAX(trade_date) FROM tw_official_daily WHERE board = 'TWSE'"
+        ).fetchone()[0]
+        if latest_twse_d:
+            cached_twse = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM tw_official_daily WHERE trade_date = ?", (latest_d,)).fetchall()
+                for r in conn.execute(
+                    "SELECT * FROM tw_official_daily WHERE board = 'TWSE' AND trade_date = ?",
+                    (latest_twse_d,),
+                ).fetchall()
             ]
+            if len(cached_twse) > len(twse_live):
+                live_codes = {r["code"] for r in twse_live}
+                twse_live.extend(r for r in cached_twse if r["code"] not in live_codes)
+                board_fallback_used.append(f"TWSE:{latest_twse_d}")
+                errors.append(f"twse_sqlite_fallback_used:{latest_twse_d}({len(twse_live)})")
+
+    if len(tpex_live) < 700:
+        latest_tpex_d = conn.execute(
+            "SELECT MAX(trade_date) FROM tw_official_daily WHERE board = 'TPEX'"
+        ).fetchone()[0]
+        if latest_tpex_d:
+            cached_tpex = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM tw_official_daily WHERE board = 'TPEX' AND trade_date = ?",
+                    (latest_tpex_d,),
+                ).fetchall()
+            ]
+            if len(cached_tpex) > len(tpex_live):
+                live_codes = {r["code"] for r in tpex_live}
+                tpex_live.extend(r for r in cached_tpex if r["code"] not in live_codes)
+                board_fallback_used.append(f"TPEX:{latest_tpex_d}")
+                errors.append(f"tpex_sqlite_fallback_used:{latest_tpex_d}({len(tpex_live)})")
+
+    official_rows = twse_live + tpex_live
 
     # Build FULL Taiwan universe (ALL TWSE + TPEx common stocks; NO ETL turnover cutoff)
     meta_by_code: dict[str, dict[str, Any]] = {}
@@ -519,6 +659,56 @@ def run_tw_pipeline(
         "intraday_1h_coverage": f"Dynamic P1-P5: {c3d['h1_coverage']['count']} 檔 ({c3d['h1_coverage']['pct']}%)｜RS≥80 覆蓋 {c3d['h1_coverage']['rs80_pct']}%",
         "taxonomy": f"Unified Theme DB v2.1 + TPEx 產業價值鏈 ({dh['concepts_total']} 族群，L2 {dh['l2_real_coverage_pct']}%，L3 {dh['l3_concept_coverage_pct']}%)",
     }
+
+    twse_out_cnt = sum(1 for s in analytics["stocks"] if (s.get("exchange") or "").upper() == "TWSE")
+    tpex_out_cnt = sum(1 for s in analytics["stocks"] if (s.get("exchange") or "").upper() == "TPEX")
+    liquid_out_cnt = sum(1 for s in analytics["stocks"] if s.get("liquid"))
+    h1_out_cnt = sum(1 for s in analytics["stocks"] if s.get("has_1h"))
+    universe_breakdown = {
+        "full_universe_count": len(stock_meta),
+        "twse_count": twse_out_cnt,
+        "tpex_count": tpex_out_cnt,
+        "valid_rs_count": len(analytics["stocks"]),
+        "dual_tf_1h_count": h1_out_cnt,
+        "liquid_count": liquid_out_cnt,
+        "tpex_source": official.get("tpex_source", "unknown"),
+        "board_fallback_used": board_fallback_used,
+    }
+    analytics["universe_breakdown"] = universe_breakdown
+    integrity["universe_breakdown"] = universe_breakdown
+
+    # Hard fail-closed gate: NEVER overwrite full TW universe with partial board data (e.g. missing TPEx)
+    tw_gate_failed = (
+        len(analytics["stocks"]) < 1500
+        or twse_out_cnt < 800
+        or tpex_out_cnt < 700
+        or integrity.get("status") == "FAIL"
+        or not twse_live or not tpex_live
+        or len({r["trade_date"] for r in twse_live + tpex_live}) != 1
+    )
+    if tw_gate_failed:
+        integrity["status"] = "FAIL"
+        integrity["preserved_last_valid_data"] = True
+        errors.append(
+            f"tw_integrity_gate_blocked_overwrite:total={len(analytics['stocks'])},twse={twse_out_cnt},tpex={tpex_out_cnt}"
+        )
+        record_pipeline_run(
+            conn,
+            market="tw",
+            started_at=started_at,
+            status="FAILED_INTEGRITY_GATE",
+            as_of_date=analytics["as_of_date"],
+            symbols_requested=len(stock_meta),
+            symbols_succeeded=len(analytics["stocks"]),
+            integrity=integrity,
+            errors=errors,
+        )
+        print(
+            f"[TW] INTEGRITY GATE BLOCKED OVERWRITE: stocks={len(analytics['stocks'])} "
+            f"(TWSE={twse_out_cnt}, TPEx={tpex_out_cnt}). Preserved existing latest_tw.json.",
+            flush=True,
+        )
+        return analytics
 
     save_snapshot(conn, "tw", analytics["as_of_date"], {k: v for k, v in analytics.items() if k not in ("stocks", "concepts_data")})
     record_pipeline_run(
@@ -825,8 +1015,18 @@ def _export_market_sharded(market: str, analytics: dict[str, Any]) -> None:
     _write_json(snap_dir / f"{market}.json", analytics["replay_snapshots"].get(analytics["as_of_date"], {}))
 
 
-def run_crypto_pipeline(force_full: bool = False, max_workers: int = 10) -> dict[str, Any]:
-    """Autonomous Binance USDT-M Perpetual Futures hourly pipeline (Zero LLM, separate SQLite)."""
+def run_crypto_pipeline(
+    force_full: bool = False,
+    max_workers: int = 10,
+    allow_stale_manifest: bool = False,
+) -> dict[str, Any]:
+    """Autonomous Binance USDT-M Perpetual Futures hourly pipeline (Zero LLM, separate SQLite).
+
+    On live API failure (e.g. HTTP 451 geo-block, HTTP 202 empty/HTML WAF challenge, 429/5xx):
+    - Preserves last valid `site/data/latest_crypto.json` and chart shards untouched.
+    - Updates `site/data/manifest.json` (`markets.crypto`) with explicit `STALE` status,
+      `data_lag_hours`, `api_status`, and sanitized `api_diagnostics`.
+    """
     from .crypto_db import (
         get_crypto_conn,
         get_latest_kline_times,
@@ -841,6 +1041,7 @@ def run_crypto_pipeline(force_full: bool = False, max_workers: int = 10) -> dict
     )
     from .crypto_fetchers import (
         BinanceFapiClient,
+        BinanceFapiError,
         fetch_24h_tickers_and_funding,
         fetch_klines_incremental_batch,
         fetch_oi_hist_4h_batch,
@@ -856,135 +1057,222 @@ def run_crypto_pipeline(force_full: bool = False, max_workers: int = 10) -> dict
     client = BinanceFapiClient()
     conn = get_crypto_conn()
     try:
-        print("[CRYPTO] Fetching Binance USDT-M Perpetual active contract universe...", flush=True)
-        universe, uni_meta = fetch_usdt_perpetual_universe(client)
-        symbols = [u["symbol"] for u in universe]
-        valid_set = set(symbols)
-        upsert_crypto_symbols(conn, universe)
-        conn.commit()
-        print(
-            f"[CRYPTO] Universe: {len(symbols)} USDT Perpetuals "
-            f"(base={uni_meta['base_url_used']}, excluded={uni_meta['excluded']})",
-            flush=True,
-        )
-
-        print("[CRYPTO] Fetching 24H tickers & premiumIndex/funding...", flush=True)
-        tickers, funding = fetch_24h_tickers_and_funding(client, valid_set)
-
-        # Incremental closed-candle klines sync (1D, 4H, 30M)
-        for iv, full_lim, inc_lim in [("1d", 200, 10), ("4h", 200, 18), ("30m", 180, 24)]:
-            latest_map = {} if force_full else get_latest_kline_times(conn, iv)
-            new_cnt = sum(1 for s in symbols if s not in latest_map)
-            inc_cnt = len(symbols) - new_cnt
-            print(f"[CRYPTO] Syncing {iv} closed klines (new={new_cnt}, inc={inc_cnt})...", flush=True)
-            fetched, k_errs = fetch_klines_incremental_batch(
-                client,
-                symbols,
-                interval=iv,
-                latest_open_ms_map=latest_map,
-                full_limit=full_lim,
-                inc_limit=inc_lim,
-                max_workers=max_workers,
+        try:
+            print("[CRYPTO] Fetching Binance USDT-M Perpetual active contract universe...", flush=True)
+            universe, uni_meta = fetch_usdt_perpetual_universe(client)
+            symbols = [u["symbol"] for u in universe]
+            valid_set = set(symbols)
+            upsert_crypto_symbols(conn, universe)
+            conn.commit()
+            print(
+                f"[CRYPTO] Universe: {len(symbols)} USDT Perpetuals "
+                f"(base={uni_meta['base_url_used']}, excluded={uni_meta['excluded']})",
+                flush=True,
             )
-            errors.extend(k_errs)
-            for sym, bars in fetched.items():
-                upsert_crypto_klines(conn, sym, iv, bars)
+
+            print("[CRYPTO] Fetching 24H tickers & premiumIndex/funding...", flush=True)
+            tickers, funding = fetch_24h_tickers_and_funding(client, valid_set)
+
+            # Incremental closed-candle klines sync (1D, 4H, 30M)
+            for iv, full_lim, inc_lim in [("1d", 200, 10), ("4h", 200, 18), ("30m", 180, 24)]:
+                latest_map = {} if force_full else get_latest_kline_times(conn, iv)
+                new_cnt = sum(1 for s in symbols if s not in latest_map)
+                inc_cnt = len(symbols) - new_cnt
+                print(f"[CRYPTO] Syncing {iv} closed klines (new={new_cnt}, inc={inc_cnt})...", flush=True)
+                fetched, k_errs = fetch_klines_incremental_batch(
+                    client,
+                    symbols,
+                    interval=iv,
+                    latest_open_ms_map=latest_map,
+                    full_limit=full_lim,
+                    inc_limit=inc_lim,
+                    max_workers=max_workers,
+                )
+                errors.extend(k_errs)
+                for sym, bars in fetched.items():
+                    upsert_crypto_klines(conn, sym, iv, bars)
+                conn.commit()
+
+            # Fetch current Open Interest across universe
+            mark_prices = {
+                s: (funding.get(s, {}).get("mark_price") or tickers.get(s, {}).get("last_price") or 0.0)
+                for s in symbols
+            }
+            print(f"[CRYPTO] Fetching Open Interest for {len(symbols)} contracts...", flush=True)
+            oi_now, oi_errs = fetch_open_interest_batch(client, symbols, mark_prices, max_workers=max_workers)
+            errors.extend(oi_errs)
+
+            oi_rows = [
+                {
+                    "symbol": s,
+                    "oi_qty": oi_now.get(s, {}).get("oi_qty"),
+                    "oi_usdt": oi_now.get(s, {}).get("oi_usdt"),
+                    "funding_rate": funding.get(s, {}).get("funding_rate"),
+                    "mark_price": mark_prices.get(s),
+                    "quote_vol_24h": tickers.get(s, {}).get("quote_vol_24h"),
+                }
+                for s in symbols
+            ]
+            upsert_oi_snapshots(conn, ts_hour_utc, oi_rows)
             conn.commit()
 
-        # Fetch current Open Interest across universe
-        mark_prices = {
-            s: (funding.get(s, {}).get("mark_price") or tickers.get(s, {}).get("last_price") or 0.0)
-            for s in symbols
-        }
-        print(f"[CRYPTO] Fetching Open Interest for {len(symbols)} contracts...", flush=True)
-        oi_now, oi_errs = fetch_open_interest_batch(client, symbols, mark_prices, max_workers=max_workers)
-        errors.extend(oi_errs)
+            oi_prior_4h = load_prior_oi_map(conn, ts_hour_utc, hours_back=4)
+            oi_prior_24h = load_prior_oi_map(conn, ts_hour_utc, hours_back=24)
 
-        oi_rows = [
-            {
-                "symbol": s,
-                "oi_qty": oi_now.get(s, {}).get("oi_qty"),
-                "oi_usdt": oi_now.get(s, {}).get("oi_usdt"),
-                "funding_rate": funding.get(s, {}).get("funding_rate"),
-                "mark_price": mark_prices.get(s),
-                "quote_vol_24h": tickers.get(s, {}).get("quote_vol_24h"),
-            }
-            for s in symbols
-        ]
-        upsert_oi_snapshots(conn, ts_hour_utc, oi_rows)
-        conn.commit()
+            # Bootstrap 4H/24H OI change from Binance openInterestHist for top 140 liquid symbols when SQLite lacks history
+            need_oi_boot = [
+                s
+                for s in sorted(symbols, key=lambda x: -(tickers.get(x, {}).get("quote_vol_24h") or 0.0))[:140]
+                if s not in oi_prior_4h or s not in oi_prior_24h
+            ]
+            oi_hist_fallback: dict[str, dict[str, float | None]] = {}
+            if need_oi_boot:
+                print(f"[CRYPTO] Bootstrapping 4H/24H OI history for {len(need_oi_boot)} active contracts...", flush=True)
+                oi_hist_fallback = fetch_oi_hist_4h_batch(client, need_oi_boot, max_workers=8)
 
-        oi_prior_4h = load_prior_oi_map(conn, ts_hour_utc, hours_back=4)
-        oi_prior_24h = load_prior_oi_map(conn, ts_hour_utc, hours_back=24)
+            # Load full cached closed bars for analytics
+            bars_1d = load_klines_bulk(conn, symbols, "1d", max_bars=220)
+            bars_4h = load_klines_bulk(conn, symbols, "4h", max_bars=200)
+            bars_30m = load_klines_bulk(conn, symbols, "30m", max_bars=180)
 
-        # Bootstrap 4H/24H OI change from Binance openInterestHist for top 140 liquid symbols when SQLite lacks history
-        need_oi_boot = [
-            s
-            for s in sorted(symbols, key=lambda x: -(tickers.get(x, {}).get("quote_vol_24h") or 0.0))[:140]
-            if s not in oi_prior_4h or s not in oi_prior_24h
-        ]
-        oi_hist_fallback: dict[str, dict[str, float | None]] = {}
-        if need_oi_boot:
-            print(f"[CRYPTO] Bootstrapping 4H/24H OI history for {len(need_oi_boot)} active contracts...", flush=True)
-            oi_hist_fallback = fetch_oi_hist_4h_batch(client, need_oi_boot, max_workers=8)
+            latest_payload, rs_hist_payload, chart_idx_payload, top_bundle, shards = build_crypto_analytics(
+                universe=universe,
+                universe_meta=uni_meta,
+                tickers=tickers,
+                funding=funding,
+                oi_now=oi_now,
+                oi_prior_4h=oi_prior_4h,
+                oi_prior_24h=oi_prior_24h,
+                oi_hist_fallback=oi_hist_fallback,
+                bars_1d_by_sym=bars_1d,
+                bars_4h_by_sym=bars_4h,
+                bars_30m_by_sym=bars_30m,
+                errors=errors,
+            )
 
-        # Load full cached closed bars for analytics
-        bars_1d = load_klines_bulk(conn, symbols, "1d", max_bars=220)
-        bars_4h = load_klines_bulk(conn, symbols, "4h", max_bars=200)
-        bars_30m = load_klines_bulk(conn, symbols, "30m", max_bars=180)
+            # Fail closed before publishing anything: a fresh BTC 4H alone does
+            # not prove the whole dual-timeframe universe is current.
+            cutoff_ms = int(datetime.fromisoformat(started_at.replace("Z", "+00:00")).timestamp() * 1000)
+            required = ((bars_1d, 86400000), (bars_4h, 14400000), (bars_30m, 1800000))
+            def current(sym: str) -> bool:
+                return all(
+                    arr.get(sym) and
+                    cutoff_ms // step * step - 1 <= arr[sym][-1]["close_time_ms"] < int(datetime.now(timezone.utc).timestamp() * 1000)
+                    for arr, step in required
+                )
+            ranked = {x["code"] for x in latest_payload["stocks"]}
+            index_symbols = set(chart_idx_payload["symbols"])
+            shard_symbols = [sym for shard in shards for sym in shard]
+            fresh_count = sum(bool(current(sym)) for sym in ranked)
+            if (latest_payload["integrity"]["status"] != "PASS"
+                    or not current("BTCUSDT")
+                    or fresh_count < 0.9 * len(symbols)
+                    or ranked != index_symbols
+                    or ranked != set(shard_symbols)
+                    or len(shard_symbols) != len(ranked)):
+                raise BinanceFapiError(
+                    f"Crypto snapshot gate failed: ranked={len(ranked)}, fresh_dual_tf={fresh_count}, universe={len(symbols)}",
+                    error_type="SCHEMA_VALIDATION_ERROR", endpoint="snapshot_gate",
+                    diagnostics=client.get_diagnostics_summary().get("recent_attempts", []),
+                )
+            latest_payload["integrity"]["fresh_dual_tf_count"] = fresh_count
 
-        latest_payload, rs_hist_payload, chart_idx_payload, top_bundle, shards = build_crypto_analytics(
-            universe=universe,
-            universe_meta=uni_meta,
-            tickers=tickers,
-            funding=funding,
-            oi_now=oi_now,
-            oi_prior_4h=oi_prior_4h,
-            oi_prior_24h=oi_prior_24h,
-            oi_hist_fallback=oi_hist_fallback,
-            bars_1d_by_sym=bars_1d,
-            bars_4h_by_sym=bars_4h,
-            bars_30m_by_sym=bars_30m,
-            errors=errors,
-        )
+            save_rs_history(conn, ts_hour_utc, latest_payload["as_of_date"], latest_payload["stocks"])
+            record_crypto_pipeline_run(
+                conn,
+                started_at=started_at,
+                status="SUCCESS",
+                as_of_utc=latest_payload["as_of_4h_utc"],
+                as_of_date=latest_payload["as_of_date"],
+                symbols_requested=len(symbols),
+                symbols_succeeded=len(latest_payload["stocks"]),
+                integrity=latest_payload["integrity"],
+                errors=errors,
+            )
+            prune_old_crypto_data(conn)
 
-        save_rs_history(conn, ts_hour_utc, latest_payload["as_of_date"], latest_payload["stocks"])
-        record_crypto_pipeline_run(
-            conn,
-            started_at=started_at,
-            status="SUCCESS",
-            as_of_utc=latest_payload["as_of_4h_utc"],
-            as_of_date=latest_payload["as_of_date"],
-            symbols_requested=len(symbols),
-            symbols_succeeded=len(latest_payload["stocks"]),
-            integrity=latest_payload["integrity"],
-            errors=errors,
-        )
-        prune_old_crypto_data(conn)
-
-        # Export standardized V3 Crypto JSONs & 16 chart shards
-        _write_json(SITE_DATA_DIR / "latest_crypto.json", latest_payload)
-        _write_json(SITE_DATA_DIR / "crypto_rs_history.json", rs_hist_payload)
-        _write_json(SITE_DATA_DIR / "crypto_chart_index.json", chart_idx_payload)
-        chart_dir = SITE_DATA_DIR / "charts" / "crypto"
-        _write_json(chart_dir / "top.json", top_bundle)
-        for i, sh_obj in enumerate(shards):
-            _write_json(chart_dir / f"s{i}.json", sh_obj)
-
-        _merge_crypto_into_manifest(latest_payload, errors)
-        print(
-            f"[CRYPTO] Done. as_of_4h={latest_payload['as_of_4h_utc']}, "
-            f"contracts={len(latest_payload['stocks'])}/{len(symbols)}, "
-            f"integrity={latest_payload['integrity']['status']}, errors={len(errors)}",
-            flush=True,
-        )
-        return latest_payload
+            # Back up the previous coherent snapshot before replacing any member.
+            import shutil
+            import tempfile
+            paths = [SITE_DATA_DIR / name for name in (
+                "latest_crypto.json", "crypto_rs_history.json", "crypto_chart_index.json", "manifest.json"
+            )]
+            chart_dir = SITE_DATA_DIR / "charts" / "crypto"
+            paths += [chart_dir / "top.json"] + [chart_dir / f"s{i}.json" for i in range(len(shards))]
+            with tempfile.TemporaryDirectory(prefix="crypto-snapshot-") as tmp:
+                backup = Path(tmp)
+                original = {path for path in paths if path.exists()}
+                for idx, path in enumerate(paths):
+                    if path in original:
+                        shutil.copy2(path, backup / str(idx))
+                try:
+                    _write_json(SITE_DATA_DIR / "latest_crypto.json", latest_payload)
+                    _write_json(SITE_DATA_DIR / "crypto_rs_history.json", rs_hist_payload)
+                    _write_json(SITE_DATA_DIR / "crypto_chart_index.json", chart_idx_payload)
+                    _write_json(chart_dir / "top.json", top_bundle)
+                    for i, sh_obj in enumerate(shards):
+                        _write_json(chart_dir / f"s{i}.json", sh_obj)
+                    _merge_crypto_into_manifest(latest_payload, errors, api_diagnostics=client.get_diagnostics_summary())
+                    published = json.loads((SITE_DATA_DIR / "manifest.json").read_text(encoding="utf-8"))["markets"]["crypto"]
+                    if published["freshness_status"] != "FRESH":
+                        raise BinanceFapiError("Crypto export failed freshness/consistency gate", error_type="SCHEMA_VALIDATION_ERROR", endpoint="snapshot_gate")
+                except Exception:
+                    for idx, path in enumerate(paths):
+                        if path in original:
+                            shutil.copy2(backup / str(idx), path)
+                        elif path.exists():
+                            path.unlink()
+                    raise
+            print(
+                f"[CRYPTO] Done. as_of_4h={latest_payload['as_of_4h_utc']}, "
+                f"contracts={len(latest_payload['stocks'])}/{len(symbols)}, "
+                f"integrity={latest_payload['integrity']['status']}, errors={len(errors)}",
+                flush=True,
+            )
+            return latest_payload
+        except Exception as exc:
+            diag = client.get_diagnostics_summary()
+            err_type = exc.error_type if isinstance(exc, BinanceFapiError) else type(exc).__name__
+            errors.append(f"{err_type}: {exc}" if isinstance(exc, BinanceFapiError) else err_type)
+            stale_entry = _merge_crypto_stale_into_manifest(
+                exc=exc,
+                api_diagnostics=diag,
+                errors=errors,
+            )
+            record_crypto_pipeline_run(
+                conn,
+                started_at=started_at,
+                status="STALE_FETCH_FAILED",
+                as_of_utc=stale_entry.get("latest_closed_candle_utc") or "",
+                as_of_date=stale_entry.get("as_of_date") or "",
+                symbols_requested=stale_entry.get("symbols_requested") or 0,
+                symbols_succeeded=stale_entry.get("symbols_succeeded") or 0,
+                integrity={"status": "STALE", "error_type": err_type, "preserved_last_valid_data": True},
+                errors=errors,
+            )
+            print(
+                f"[CRYPTO] LIVE FETCH FAILED ({err_type}). Preserved last valid data "
+                f"(as_of_4h={stale_entry.get('latest_closed_candle_utc')}, lag_hours={stale_entry.get('data_lag_hours')}). "
+                f"Marked manifest.json markets.crypto as STALE.",
+                flush=True,
+            )
+            if allow_stale_manifest:
+                return {"status": "STALE", "manifest_entry": stale_entry}
+            raise
     finally:
         conn.close()
 
 
-def _merge_crypto_into_manifest(latest_payload: dict[str, Any], errors: list[str]) -> None:
-    """Safely update markets.crypto in site/data/manifest.json without touching TW/US/Global entries."""
+def _merge_crypto_stale_into_manifest(
+    exc: Exception,
+    api_diagnostics: dict[str, Any],
+    errors: list[str],
+) -> dict[str, Any]:
+    """Preserve last valid Crypto data files and explicitly mark markets.crypto as STALE in manifest.json."""
+    from .crypto_fetchers import BinanceFapiError
+
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest_path = SITE_DATA_DIR / "manifest.json"
     existing: dict[str, Any] = {}
     if manifest_path.exists():
@@ -995,50 +1283,153 @@ def _merge_crypto_into_manifest(latest_payload: dict[str, Any], errors: list[str
     if not existing:
         existing = {
             "schema_version": "3.0",
-            "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "generated_at_utc": now_dt.strftime("%Y-%m-%d %H:%M UTC"),
+            "autonomous_mode": "Python 3.12 + TWSE/TPEx + Nasdaq Trader + Binance FAPI + SQLite Cache + GitHub Actions (Zero LLM)",
+            "universe_tier": "Full-Market V3 (TW + US + Binance USDT Perpetuals)",
+            "markets": {},
+        }
+
+    prev_crypto = dict((existing.get("markets") or {}).get("crypto") or {})
+    latest_path = SITE_DATA_DIR / "latest_crypto.json"
+    preserved_as_of_4h = prev_crypto.get("latest_closed_candle_utc") or prev_crypto.get("as_of_4h_utc")
+    preserved_as_of_date = prev_crypto.get("as_of_date")
+    preserved_last_ok = prev_crypto.get("last_successful_update_utc") or prev_crypto.get("updated_at_utc")
+    preserved_count = prev_crypto.get("symbols_succeeded")
+    preserved_req = prev_crypto.get("symbols_requested")
+
+    if latest_path.exists():
+        try:
+            prev_payload = json.loads(latest_path.read_text(encoding="utf-8"))
+            preserved_as_of_4h = prev_payload.get("as_of_4h_utc") or preserved_as_of_4h
+            preserved_as_of_date = prev_payload.get("as_of_date") or preserved_as_of_date
+            preserved_last_ok = prev_payload.get("generated_at_utc") or preserved_last_ok
+            stocks = prev_payload.get("stocks")
+            if isinstance(stocks, list):
+                preserved_count = len(stocks)
+            preserved_req = (
+                prev_payload.get("universe_meta", {}).get("usdt_perpetual_trading")
+                or preserved_req
+                or preserved_count
+            )
+        except Exception:
+            pass
+
+    err_type = exc.error_type if isinstance(exc, BinanceFapiError) else type(exc).__name__
+    lag_hours = _compute_data_lag_hours(preserved_as_of_4h, now_dt=now_dt)
+    consistency = _verify_market_file_consistency("crypto", expected_count=preserved_count)
+
+    stale_entry: dict[str, Any] = {
+        **prev_crypto,
+        "as_of_date": preserved_as_of_date,
+        "as_of_4h_utc": preserved_as_of_4h,
+        "latest_closed_candle_utc": preserved_as_of_4h,
+        "last_successful_update_utc": preserved_last_ok,
+        "last_attempt_utc": now_iso,
+        "updated_at_utc": preserved_last_ok or now_iso,
+        "data_lag_hours": lag_hours,
+        "freshness_status": "STALE",
+        "status": "STALE",
+        "api_status": err_type,
+        "stale_reason": str(exc)[:400] if isinstance(exc, BinanceFapiError) else err_type,
+        "preserved_last_valid_data": bool(latest_path.exists()),
+        "symbols_succeeded": preserved_count or 0,
+        "symbols_requested": preserved_req or 0,
+        "integrity_status": "STALE",
+        "consistency_checks": consistency,
+        "api_diagnostics": api_diagnostics,
+        "recent_errors": errors[:10],
+    }
+
+    existing["schema_version"] = "3.0"
+    existing["generated_at_utc"] = now_dt.strftime("%Y-%m-%d %H:%M UTC")
+    existing.setdefault("markets", {})["crypto"] = stale_entry
+    _write_json(manifest_path, existing)
+    return stale_entry
+
+
+def _merge_crypto_into_manifest(
+    latest_payload: dict[str, Any],
+    errors: list[str],
+    api_diagnostics: dict[str, Any] | None = None,
+) -> None:
+    """Safely update markets.crypto in site/data/manifest.json without touching TW/US/Global entries."""
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    manifest_path = SITE_DATA_DIR / "manifest.json"
+    existing: dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    if not existing:
+        existing = {
+            "schema_version": "3.0",
+            "generated_at_utc": now_dt.strftime("%Y-%m-%d %H:%M UTC"),
             "autonomous_mode": "Python 3.12 + TWSE/TPEx + Nasdaq Trader + Binance FAPI + SQLite Cache + GitHub Actions (Zero LLM)",
             "universe_tier": "Full-Market V3 (TW + US + Binance USDT Perpetuals)",
             "markets": {},
         }
     existing["schema_version"] = "3.0"
-    existing["generated_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    existing["generated_at_utc"] = now_dt.strftime("%Y-%m-%d %H:%M UTC")
     existing.setdefault("markets", {})
     integ = latest_payload.get("integrity", {})
     req = latest_payload.get("universe_meta", {}).get("usdt_perpetual_trading", len(latest_payload["stocks"]))
+    as_of_4h = latest_payload["as_of_4h_utc"]
+    lag_hours = _compute_data_lag_hours(as_of_4h, now_dt=now_dt)
+    integrity_status = integ.get("status", "PASS")
+    freshness = _classify_freshness("crypto", lag_hours, integrity_status, live_ok=True)
+    consistency = _verify_market_file_consistency("crypto", expected_count=len(latest_payload["stocks"]))
+    if consistency["status"] == "FAIL":
+        integrity_status = "FAIL"
+        freshness = "STALE"
+
     existing["markets"]["crypto"] = {
         "as_of_date": latest_payload["as_of_date"],
-        "as_of_4h_utc": latest_payload["as_of_4h_utc"],
+        "as_of_4h_utc": as_of_4h,
+        "latest_closed_candle_utc": as_of_4h,
+        "last_successful_update_utc": latest_payload["generated_at_utc"],
+        "last_attempt_utc": now_iso,
         "updated_at_utc": latest_payload["generated_at_utc"],
-        "status": "SUCCESS",
+        "data_lag_hours": lag_hours,
+        "freshness_status": freshness,
+        "status": "SUCCESS" if freshness == "FRESH" else "STALE",
+        "api_status": "OK",
+        "preserved_last_valid_data": False,
         "formula_version": latest_payload.get("formula_version", "crypto_rs_v3.0"),
         "coverage_pct": integ.get("coverage_pct", 100.0),
         "symbols_succeeded": len(latest_payload["stocks"]),
         "symbols_requested": req,
-        "integrity_status": integ.get("status", "PASS"),
+        "integrity_status": integrity_status,
         "integrity": integ,
+        "consistency_checks": consistency,
+        "api_diagnostics": api_diagnostics or {},
         "recent_errors": errors[:10],
     }
     _write_json(manifest_path, existing)
 
 
 def export_health_manifest(conn: sqlite3.Connection, tax: dict[str, Any] | None = None) -> None:
-    """Write site/data/manifest.json with latest run timestamps and V2.1/V3 Data Health (preserves crypto)."""
+    """Write site/data/manifest.json with latest run timestamps and V3 Data Health (preserves & re-checks crypto)."""
+    now_dt = datetime.now(timezone.utc)
     manifest_path = SITE_DATA_DIR / "manifest.json"
     existing_crypto = None
+    existing_markets = {}
     if manifest_path.exists():
         try:
             prev = json.loads(manifest_path.read_text(encoding="utf-8"))
-            existing_crypto = prev.get("markets", {}).get("crypto")
+            existing_markets = prev.get("markets", {})
+            existing_crypto = existing_markets.get("crypto")
         except Exception:
             existing_crypto = None
 
     manifest: dict[str, Any] = {
         "schema_version": "3.0" if existing_crypto else "2.1",
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "generated_at_utc": now_dt.strftime("%Y-%m-%d %H:%M UTC"),
         "autonomous_mode": "Python 3.12 + TWSE/TPEx + Nasdaq Trader + Binance FAPI + SQLite Cache + GitHub Actions (Zero LLM)",
         "universe_tier": "Full-Market V3 (TW TWSE+TPEx · US NYSE/NASDAQ/AMEX · Binance USDT Perpetuals)",
         "source_freshness": get_external_source_freshness(tax) if tax else {},
-        "markets": {},
+        "markets": dict(existing_markets),
     }
     for m in ("tw", "us", "global"):
         row = conn.execute(
@@ -1051,10 +1442,20 @@ def export_health_manifest(conn: sqlite3.Connection, tax: dict[str, Any] | None 
         ).fetchone()
         if row:
             integ = json.loads(row["integrity_json"] or "{}")
-            manifest["markets"][m] = {
+            latest_candle_utc = f"{row['as_of_date']}T00:00:00Z" if row["as_of_date"] else None
+            lag_hours = _compute_data_lag_hours(latest_candle_utc, now_dt=now_dt)
+            live_ok = row["status"] == "SUCCESS"
+            freshness = _classify_freshness(m, lag_hours, row["integrity_status"] or "PASS", live_ok=live_ok)
+            consistency = _verify_market_file_consistency(m, expected_count=row["symbols_succeeded"]) if m in ("tw", "us") else None
+            entry: dict[str, Any] = {
                 "as_of_date": row["as_of_date"],
+                "latest_closed_candle_utc": latest_candle_utc,
+                "last_successful_update_utc": row["finished_at"] if live_ok else None,
                 "updated_at_utc": row["finished_at"],
+                "data_lag_hours": lag_hours,
+                "freshness_status": freshness,
                 "status": row["status"],
+                "api_status": "OK" if live_ok else row["status"],
                 "coverage_pct": row["coverage_pct"],
                 "coverage_3d": integ.get("coverage_3d", {}),
                 "data_health": integ.get("data_health", {}),
@@ -1064,8 +1465,33 @@ def export_health_manifest(conn: sqlite3.Connection, tax: dict[str, Any] | None 
                 "integrity": integ,
                 "recent_errors": json.loads(row["errors_json"] or "[]")[:10],
             }
+            if row["status"] == "FAILED_INTEGRITY_GATE" and m in existing_markets:
+                entry = {**existing_markets[m], "last_attempt_utc": row["finished_at"],
+                         "status": row["status"], "api_status": row["status"],
+                         "integrity_status": "FAIL", "freshness_status": "STALE",
+                         "preserved_last_valid_data": (SITE_DATA_DIR / f"latest_{m}.json").exists(),
+                         "attempt_integrity": integ, "recent_errors": entry["recent_errors"]}
+                consistency = _verify_market_file_consistency(m, expected_count=entry.get("symbols_succeeded"))
+            elif integ.get("universe_breakdown"):
+                entry["universe_breakdown"] = integ["universe_breakdown"]
+            if consistency is not None:
+                entry["consistency_checks"] = consistency
+            manifest["markets"][m] = entry
+
     if existing_crypto:
-        manifest["markets"]["crypto"] = existing_crypto
+        # Re-evaluate crypto lag on every manifest write so 24/7 crypto NEVER stays falsely FRESH
+        cr = dict(existing_crypto)
+        cr_as_of = cr.get("latest_closed_candle_utc") or cr.get("as_of_4h_utc")
+        cr_lag = _compute_data_lag_hours(cr_as_of, now_dt=now_dt)
+        cr["latest_closed_candle_utc"] = cr_as_of
+        cr["data_lag_hours"] = cr_lag
+        if cr_lag is not None and cr_lag > 6.0:
+            cr["freshness_status"] = "STALE"
+            if cr.get("status") == "SUCCESS":
+                cr["status"] = "STALE"
+            if not cr.get("stale_reason"):
+                cr["stale_reason"] = f"24/7 crypto watermark lagged {cr_lag}h (>6.0h threshold)"
+        manifest["markets"]["crypto"] = cr
     _write_json(manifest_path, manifest)
 
 
@@ -1077,10 +1503,15 @@ def main() -> int:
     parser.add_argument("--max-1h-seconds", type=int, default=DEFAULT_MAX_1H_SECONDS, help="Per-market 1H time budget in seconds")
     parser.add_argument("--respect-schedule", action="store_true", help="Respect market close & DST guard")
     parser.add_argument("--refresh-external-taxonomy", action="store_true", help="Force refresh TPEx chains & US ETF holdings")
+    parser.add_argument(
+        "--allow-stale-manifest",
+        action="store_true",
+        help="On Crypto live fetch failure, preserve valid data and write STALE manifest without crashing immediately",
+    )
     args = parser.parse_args()
 
     if args.market == "crypto":
-        run_crypto_pipeline(force_full=args.force_full)
+        run_crypto_pipeline(force_full=args.force_full, allow_stale_manifest=args.allow_stale_manifest)
         return 0
 
     markets = ["tw", "us", "global"] if args.market == "all" else [args.market]
@@ -1104,7 +1535,7 @@ def main() -> int:
     finally:
         conn.close()
     if args.market == "all":
-        run_crypto_pipeline(force_full=args.force_full)
+        run_crypto_pipeline(force_full=args.force_full, allow_stale_manifest=args.allow_stale_manifest)
     return 0
 
 
