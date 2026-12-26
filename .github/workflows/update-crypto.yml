@@ -51,31 +51,43 @@ jobs:
         env:
           BINANCE_FAPI_BASE_URL: ${{ secrets.BINANCE_FAPI_BASE_URL }}
         run: |
-          FLAGS=""
+          FLAGS="--allow-stale-manifest"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_full }}" = "true" ]; then
-            FLAGS="--force-full"
+            FLAGS="$FLAGS --force-full"
           fi
           python3 -u -m etl.run_pipeline --market crypto $FLAGS
 
-      - name: Verify Crypto data integrity
+      - name: Inspect Crypto health & publish snapshot or STALE manifest
+        id: publish
+        run: |
+          STATUS=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("freshness_status", "UNKNOWN"))')
+          AS_OF=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("latest_closed_candle_utc") or m.get("as_of_4h_utc") or "unknown")')
+          echo "crypto_freshness=${STATUS}" >> "$GITHUB_OUTPUT"
+          if [ "$STATUS" != "FRESH" ] && [ "$STATUS" != "STALE" ]; then
+            echo "Unexpected market health: $STATUS" >&2
+            exit 1
+          fi
+          if [ "$STATUS" = "STALE" ]; then
+            bash scripts/publish_data_live.sh publish "data(crypto): mark STALE manifest (preserved ${AS_OF})"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            bash scripts/publish_data_live.sh publish "data(crypto): hourly snapshot ${AS_OF}"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify Crypto data integrity & freshness (fail job if STALE or FAIL)
         run: |
           python3 - <<'EOF'
           import json, sys
           m = json.load(open("site/data/manifest.json", encoding="utf-8"))
           cr = m.get("markets", {}).get("crypto", {})
-          print("Crypto Integrity:", json.dumps(cr, ensure_ascii=False, indent=2))
-          if cr.get("integrity_status") == "FAIL":
+          print("Crypto Health:", json.dumps(cr, ensure_ascii=False, indent=2))
+          if cr.get("integrity_status") != "PASS" or cr.get("freshness_status") != "FRESH":
+              print("ERROR: Crypto market data is STALE or failed integrity checks. Last valid data was preserved.", file=sys.stderr)
               sys.exit(1)
           EOF
 
-      - name: Publish Crypto snapshots to orphan data-live branch
-        id: publish
-        run: |
-          AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["crypto"]["as_of_4h_utc"])')
-          bash scripts/publish_data_live.sh publish "data(crypto): hourly snapshot ${AS_OF}"
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
   deploy-pages:
     needs: update-crypto
-    if: needs.update-crypto.outputs.changed == 'true'
+    if: always() && needs.update-crypto.outputs.changed == 'true'
     uses: ./.github/workflows/deploy-pages.yml
