@@ -141,7 +141,7 @@ window.MRCharts = (function () {
       low: Number(b[3]),
       close: Number(b[4]),
       volume: Number(b[5] || 0),
-      quoteVolume: Number(b[4]) * Number(b[5] || 0),
+      quoteVolume: b.length>6 && Number.isFinite(Number(b[6])) ? Number(b[6]) : Number(b[4]) * Number(b[5] || 0),
     }));
   }
 
@@ -154,7 +154,7 @@ window.MRCharts = (function () {
       low: Number(b[3]),
       close: Number(b[4]),
       volume: Number(b[5] || 0),
-      quoteVolume: Number(b[4]) * Number(b[5] || 0),
+      quoteVolume: b.length>6 && Number.isFinite(Number(b[6])) ? Number(b[6]) : Number(b[4]) * Number(b[5] || 0),
     }));
   }
 
