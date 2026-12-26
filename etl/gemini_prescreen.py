@@ -245,21 +245,104 @@ def _load_shard_cache(market: str) -> dict[int, dict[str, Any]]:
     return cache
 
 
+def _check_market_freshness_gate(market: str, data: dict[str, Any], now_dt: datetime) -> dict[str, Any]:
+    """Prevent STALE or integrity-failed markets from entering Gemini new candidate screening."""
+    m = market.lower()
+    reasons: list[str] = []
+    lag_hours: float | None = None
+
+    # 1. Check manifest.json status if present
+    manifest_path = SITE_DATA_DIR / "manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            entry = (manifest.get("markets") or {}).get(m) or {}
+            if entry.get("freshness_status") == "STALE":
+                reasons.append(f"manifest.freshness_status=STALE ({entry.get('stale_reason') or entry.get('api_status') or 'stale'})")
+            if entry.get("status") in ("STALE", "FAILED", "FAILED_INTEGRITY_GATE"):
+                reasons.append(f"manifest.status={entry.get('status')}")
+            if entry.get("integrity_status") in ("FAIL", "STALE"):
+                reasons.append(f"manifest.integrity_status={entry.get('integrity_status')}")
+            if entry.get("data_lag_hours") is not None:
+                lag_hours = float(entry["data_lag_hours"])
+        except Exception:
+            pass
+
+    # 2. Independent watermark lag check for 24/7 Crypto (>6.0h = STALE even if manifest not updated)
+    if m == "crypto":
+        as_of = data.get("as_of_4h_utc")
+        if as_of:
+            try:
+                dt = datetime.fromisoformat(str(as_of).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                lag_hours = round(max(0.0, (now_dt - dt.astimezone(timezone.utc)).total_seconds() / 3600.0), 2)
+                if lag_hours > 6.0:
+                    reasons.append(f"crypto_4h_watermark_lag={lag_hours}h (>6.0h)")
+            except Exception:
+                reasons.append("invalid_crypto_as_of_4h_utc")
+        else:
+            reasons.append("missing_crypto_as_of_4h_utc")
+
+    # 3. Independent Taiwan dual-board completeness check (prevent partial-board scans)
+    if m == "tw":
+        stocks = data.get("stocks") or []
+        twse_cnt = sum(1 for s in stocks if (s.get("exchange") or "").upper() == "TWSE")
+        tpex_cnt = sum(1 for s in stocks if (s.get("exchange") or "").upper() == "TPEX")
+        if len(stocks) < 1500 or twse_cnt < 800 or tpex_cnt < 700:
+            reasons.append(f"tw_incomplete_universe(total={len(stocks)},twse={twse_cnt},tpex={tpex_cnt})")
+
+    return {
+        "allowed": len(reasons) == 0,
+        "freshness_status": "STALE" if reasons else "FRESH",
+        "data_lag_hours": lag_hours,
+        "reasons": reasons,
+    }
+
+
 def scan_market(market: str, max_candidates: int = 25) -> dict[str, Any]:
     """Run Stage A pure-Python prescreen strictly from Market Radar JSONs."""
     market = market.lower()
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     latest_path = SITE_DATA_DIR / f"latest_{market}.json"
     if not latest_path.exists():
         raise FileNotFoundError(f"Market Radar JSON not found: {latest_path}")
 
     data = json.loads(latest_path.read_text(encoding="utf-8"))
     stocks = data.get("stocks", [])
-    shards = _load_shard_cache(market)
-
     is_crypto = market == "crypto"
     data_as_of = data.get("as_of_4h_utc") if is_crypto else f"{data.get('as_of_date')}T00:00:00Z"
     mkt_code = market.upper()
+
+    gate = _check_market_freshness_gate(market, data, now_dt)
+    if not gate["allowed"]:
+        run_id = f"{now_dt.strftime('%Y%m%dT%H%M%SZ')}_{market}_gemini"
+        envelope = {
+            "schema_version": SCHEMA_VERSION,
+            "run_id": run_id,
+            "market": mkt_code,
+            "generated_at_utc": now_iso,
+            "watermark_as_of_utc": data_as_of,
+            "idempotency_key": f"gemini_scan:{mkt_code}:{data_as_of}",
+            "has_new_events": False,
+            "skipped_reason": "MARKET_DATA_STALE",
+            "freshness_status": "STALE",
+            "data_lag_hours": gate["data_lag_hours"],
+            "stale_details": gate["reasons"],
+            "stats": {
+                "universe_total": len(stocks),
+                "stage_a_scanned": 0,
+                "stage_a_passed": 0,
+                "emitted_count": 0,
+                "llm_tokens_used": 0,
+            },
+            "items": [],
+        }
+        _assert_no_secrets(envelope)
+        return envelope
+
+    shards = _load_shard_cache(market)
     tf_pair = ["4H", "30M"] if is_crypto else ["1D", "1H"]
     tf_key = "4H_30M" if is_crypto else "1D_1H"
 
@@ -416,7 +499,10 @@ def upload_prescreen_to_drive(envelope: dict[str, Any]) -> dict[str, Any]:
             manifest = json.loads(mpath.read_text(encoding="utf-8"))
 
     prev_mkt = (manifest.get("markets") or {}).get(mkt) or {}
-    if prev_mkt.get("watermark_as_of_utc") == watermark and not envelope["has_new_events"]:
+    if envelope.get("skipped_reason") == "MARKET_DATA_STALE":
+        action = "skipped_market_stale"
+        uploaded_file = prev_mkt.get("latest_file")
+    elif prev_mkt.get("watermark_as_of_utc") == watermark and not envelope["has_new_events"]:
         action = "skipped_no_new_events"
         uploaded_file = prev_mkt.get("latest_file")
     else:
@@ -448,9 +534,10 @@ def upload_prescreen_to_drive(envelope: dict[str, Any]) -> dict[str, Any]:
             subprocess.check_call(["gdrive", "readonly", "download", log_files["health_latest.json"], "--out", str(hpath)], stdout=subprocess.DEVNULL)
             health = json.loads(hpath.read_text(encoding="utf-8"))
     health["updated_at_utc"] = envelope["generated_at_utc"]
-    health["status"] = "HEALTHY"
+    is_stale_skip = envelope.get("skipped_reason") == "MARKET_DATA_STALE"
+    health["status"] = "DEGRADED_STALE" if is_stale_skip else "HEALTHY"
     health.setdefault("stages", {})["02_Gemini_Scan"] = {
-        "status": "OK",
+        "status": "SKIPPED_STALE" if is_stale_skip else "OK",
         "last_sync_utc": envelope["generated_at_utc"],
         "last_market": mkt,
         "watermark_utc": watermark,
