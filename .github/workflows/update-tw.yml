@@ -67,6 +67,13 @@ jobs:
           python3 -u -m etl.run_pipeline --market tw --backfill-days 60 --max-1h-seconds "$BUDGET" $FLAGS
           python3 -u -m etl.run_pipeline --market global
 
+      - name: Publish snapshots to orphan data-live branch
+        id: publish
+        run: |
+          AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["tw"]["as_of_date"])')
+          bash scripts/publish_data_live.sh publish "data(tw): autonomous snapshot ${AS_OF}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
       - name: Verify data integrity
         run: |
           python3 - <<'EOF'
@@ -78,14 +85,8 @@ jobs:
               sys.exit(1)
           EOF
 
-      - name: Publish snapshots to orphan data-live branch
-        id: publish
-        run: |
-          AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["tw"]["as_of_date"])')
-          bash scripts/publish_data_live.sh publish "data(tw): autonomous snapshot ${AS_OF}"
-          echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy-pages:
     needs: update-tw
-    if: needs.update-tw.outputs.changed == 'true'
+    if: always() && needs.update-tw.outputs.changed == 'true'
     uses: ./.github/workflows/deploy-pages.yml
