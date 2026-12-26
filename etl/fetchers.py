@@ -475,46 +475,74 @@ def fetch_tw_official_universe() -> dict[str, Any]:
     except Exception as exc:
         errors.append(f"twse_stock_day_all: {exc}")
 
-    # 3. Official TPEx Daily Close Quotes
+    twse_count = sum(1 for r in daily_rows if r.get("board") == "TWSE")
+
+    # 3. Official TPEx Daily Close Quotes (primary 5.2MB + lightweight official fallback 354KB)
     tpex_date: str | None = None
-    try:
-        tpex_day = json.loads(
-            http_get_bytes("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes").decode("utf-8")
-        )
-        for row in tpex_day:
-            code = str(row.get("SecuritiesCompanyCode", "")).strip()
-            if not _is_tw_common_stock(code) or code in seen_codes:
-                continue
-            close = _to_float(row.get("Close"))
-            if not close or close <= 0:
-                continue
-            seen_codes.add(code)
-            chg = _to_float(row.get("Change")) or 0.0
-            prev = close - chg
-            chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
-            vol = _to_float(row.get("TradingShares")) or 0.0
-            val = _to_float(row.get("TransactionAmount")) or (close * vol)
-            d_iso = _roc_to_iso(row.get("Date", ""))
-            tpex_date = tpex_date or d_iso
-            mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
-            daily_rows.append(
-                {
-                    "trade_date": d_iso,
-                    "code": code,
-                    "name": str(row.get("CompanyName", "")).strip(),
-                    "board": "TPEX",
-                    "sector": sector_map.get(code, "其他"),
-                    "close": close,
-                    "change": chg,
-                    "change_pct": chg_pct,
-                    "volume": vol,
-                    "trade_value": val,
-                    "market_cap": mcap,
-                    "listing_date": listing_map.get(code, ""),
-                }
+    tpex_source = "none"
+    tpex_endpoints = [
+        ("daily_close_quotes", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes", 30, 3),
+        ("mainboard_quotes_fallback", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes", 20, 3),
+    ]
+    tpex_rows_parsed: list[dict[str, Any]] = []
+    for ep_name, ep_url, ep_timeout, ep_retries in tpex_endpoints:
+        try:
+            tpex_day = json.loads(
+                http_get_bytes(ep_url, timeout=ep_timeout, retries=ep_retries).decode("utf-8")
             )
-    except Exception as exc:
-        errors.append(f"tpex_daily: {exc}")
+            if not isinstance(tpex_day, list):
+                errors.append(f"tpex_{ep_name}: non-list payload")
+                continue
+            cand_rows: list[dict[str, Any]] = []
+            cand_seen: set[str] = set()
+            cand_date: str | None = None
+            for row in tpex_day:
+                if not isinstance(row, dict):
+                    continue
+                code = str(row.get("SecuritiesCompanyCode", "")).strip()
+                if not _is_tw_common_stock(code) or code in seen_codes or code in cand_seen:
+                    continue
+                close = _to_float(row.get("Close"))
+                if not close or close <= 0:
+                    continue
+                cand_seen.add(code)
+                chg = _to_float(row.get("Change")) or 0.0
+                prev = close - chg
+                chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
+                vol = _to_float(row.get("TradingShares")) or 0.0
+                val = _to_float(row.get("TransactionAmount")) or (close * vol)
+                d_iso = _roc_to_iso(row.get("Date", ""))
+                cand_date = cand_date or d_iso
+                mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
+                cand_rows.append(
+                    {
+                        "trade_date": d_iso,
+                        "code": code,
+                        "name": str(row.get("CompanyName", "")).strip(),
+                        "board": "TPEX",
+                        "sector": sector_map.get(code, "其他"),
+                        "close": close,
+                        "change": chg,
+                        "change_pct": chg_pct,
+                        "volume": vol,
+                        "trade_value": val,
+                        "market_cap": mcap,
+                        "listing_date": listing_map.get(code, ""),
+                    }
+                )
+            if len(cand_rows) >= 500:
+                tpex_rows_parsed = cand_rows
+                tpex_date = cand_date
+                tpex_source = ep_name
+                break
+            errors.append(f"tpex_{ep_name}: abnormally low count ({len(cand_rows)})")
+        except Exception as exc:
+            errors.append(f"tpex_{ep_name}: {exc}")
+
+    for r in tpex_rows_parsed:
+        seen_codes.add(r["code"])
+        daily_rows.append(r)
+    tpex_count = len(tpex_rows_parsed)
 
     # 4. Official TWSE T86 Institutional Net Buy/Sell (三大法人買賣超日報)
     inst_rows: list[dict[str, Any]] = []
@@ -581,6 +609,9 @@ def fetch_tw_official_universe() -> dict[str, Any]:
         "listing_map": listing_map,
         "daily_rows": daily_rows,
         "official_eligible_count": len(daily_rows),
+        "twse_count": twse_count,
+        "tpex_count": tpex_count,
+        "tpex_source": tpex_source,
         "inst_rows": inst_rows,
         "tpex_idx_bars": tpex_idx_bars,
         "twse_date": twse_date,
