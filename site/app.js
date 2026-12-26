@@ -86,7 +86,7 @@
     replayPromise: { tw: null, us: null },
 
     // Sector Rotation controls
-    rotViz: "migration",
+    rotViz: "race",
     rotWeight: "vw",
     rotSort: { key: "rank", asc: true },
     migDays: 20,
@@ -519,7 +519,7 @@
       .filter((s) => (s.rank_delta_5d || 0) > 0)
       .slice(0, 3)
       .map((s) => s.name);
-    return new Set([...top5, ...fastest3]);
+    return new Set(top5);
   }
 
   // URL Hash Deep-Link Routing (e.g. #market=tw&view=rs&concept=tw:cpo_photonics)
@@ -1198,7 +1198,7 @@
       .join("");
 
     const vizControls =
-      STATE.rotViz === "migration"
+      STATE.rotViz === "race" ? "" : STATE.rotViz === "migration"
         ? `<div class="ctrl-row">
              <div class="segmented">
                ${[5, 10, 20, 60].map((d) => `<button class="seg-btn ${STATE.migDays === d ? "active" : ""}" data-migdays="${d}">${d}D</button>`).join("")}
@@ -1298,14 +1298,15 @@
       <!-- Zone 2: Sector Rotation (Moved directly below Today's Sector Spotlight) -->
       <section class="section-block">
         <div class="section-head">
-          <h2 class="section-title">板塊輪動 <span class="section-desc">預設凸顯 RS 前 5 名＋近期排名上升最快 3 個板塊</span></h2>
+          <h2 class="section-title">板塊輪動 <span class="section-desc">拖曳時間軸，探索板塊相對強弱</span></h2>
         </div>
         <div class="panel">
           <div class="panel-head">
             <div class="segmented">
-              <button class="seg-btn ${STATE.rotViz === "migration" ? "active" : ""}" data-rotviz="migration">板塊排名遷移圖</button>
-              <button class="seg-btn ${STATE.rotViz === "matrix" ? "active" : ""}" data-rotviz="matrix">歷史熱力矩陣</button>
-              <button class="seg-btn ${STATE.rotViz === "rrg" ? "active" : ""}" data-rotviz="rrg">輪動四象限</button>
+              <button class="seg-btn ${STATE.rotViz === "race" ? "active" : ""}" data-rotviz="race">動態排名</button>
+              <button class="seg-btn ${STATE.rotViz === "migration" ? "active" : ""}" data-rotviz="migration">排名遷移</button>
+              <button class="seg-btn ${STATE.rotViz === "matrix" ? "active" : ""}" data-rotviz="matrix">歷史熱力</button>
+              <button class="seg-btn ${STATE.rotViz === "rrg" ? "active" : ""}" data-rotviz="rrg">四象限</button>
             </div>
             ${vizControls}
           </div>
@@ -1513,7 +1514,9 @@
 
     // Draw Zone 4 top visualization
     const vizBox = document.getElementById("rotVizBox");
-    if (STATE.rotViz === "migration") {
+    if (STATE.rotViz === "race") {
+      window.MarketRadarV3.mount(vizBox, md, jumpToSectorWall);
+    } else if (STATE.rotViz === "migration") {
       if (STATE.migInitializedFor !== STATE.market) {
         STATE.migSelected = defaultMigrationSectors(md);
         STATE.migInitializedFor = STATE.market;
@@ -1538,7 +1541,9 @@
     const allSecs = md.matrix.sectors || [];
     const legEl = document.getElementById("migLegend");
     if (legEl) {
-      legEl.innerHTML = allSecs
+      const wasOpen = legEl.querySelector("details")?.open;
+      const compact = allSecs.filter(n=>STATE.migSelected.has(n)).map(n=>`<span><i class="legend-swatch" style="background:${window.MRCharts.PALETTE[allSecs.indexOf(n)%window.MRCharts.PALETTE.length]}"></i>${esc(n)}</span>`).join("");
+      legEl.innerHTML = `<div class="mr3-selected">${compact}</div><details class="mr3-mig-filter" ${wasOpen?"open":""}><summary>篩選板塊（已選 ${STATE.migSelected.size}）</summary><div class="legend-pills">` + allSecs
         .map((sec, i) => {
           const on = STATE.migSelected.has(sec);
           const col = window.MRCharts.PALETTE[i % window.MRCharts.PALETTE.length];
@@ -1547,7 +1552,7 @@
             ${esc(sec)}
           </button>`;
         })
-        .join("");
+        .join("") + "</div></details>";
       legEl.querySelectorAll("[data-migsec]").forEach((btn) => {
         const s = btn.dataset.migsec;
         btn.addEventListener("mouseenter", () => {
@@ -3939,6 +3944,7 @@
   function closeModal() { document.getElementById("modalBackdrop").classList.remove("open"); }
 
   async function render() {
+    window.MarketRadarV3?.stop();
     clearChartQueues();
     updateHeaderUI();
     syncHashRoute();

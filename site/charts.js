@@ -904,10 +904,11 @@ window.MRCharts = (function () {
     const hoverSec = opts.hoverSector || null;
     const nSec = Math.max(1, allSectors.length);
 
-    const w = Math.max(680, container.clientWidth || 960);
-    const h = Math.max(340, Math.min(520, nSec * 15 + 40));
+    const w = Math.max(280, container.clientWidth || 960);
+    const mobile = w < 540;
+    const h = mobile ? 330 : Math.max(340, Math.min(520, nSec * 15 + 40));
     const padL = 42;
-    const padR = 166;
+    const padR = mobile ? 28 : 166;
     const padT = 18;
     const padB = 28;
     const plotW = w - padL - padR;
@@ -928,7 +929,7 @@ window.MRCharts = (function () {
     }
 
     // X-axis date ticks
-    const tickCount = Math.min(8, subDates.length);
+    const tickCount = Math.min(mobile ? 4 : 8, subDates.length);
     for (let t = 0; t < tickCount; t++) {
       const idx = Math.round((t / Math.max(1, tickCount - 1)) * (subDates.length - 1));
       const x = xFor(idx);
@@ -940,7 +941,7 @@ window.MRCharts = (function () {
 
     // Draw inactive (faded) lines first, then active lines on top
     const ordered = [
-      ...allSectors.map((sec, idx) => ({ sec, idx, isAct: activeSet.has(sec) })).filter((o) => !o.isAct),
+      
       ...allSectors.map((sec, idx) => ({ sec, idx, isAct: activeSet.has(sec) })).filter((o) => o.isAct),
     ];
 
@@ -976,6 +977,7 @@ window.MRCharts = (function () {
     }
 
     endLabels.forEach((lb) => {
+      if (mobile) return;
       svg += `<text data-migline="${lb.sec}" x="${lb.x.toFixed(1)}" y="${lb.y.toFixed(1)}" fill="${lb.col}" fill-opacity="${lb.opacity}" font-size="12.5" font-weight="600" style="cursor:pointer">#${lb.rank} ${lb.sec}</text>`;
     });
 
@@ -1000,7 +1002,7 @@ window.MRCharts = (function () {
   // 6. Custom RRG 4-Quadrant, Breadth Line Series & Mini Sparkline SVGs
   // =========================================================================
   function renderRRGSVG(container, sectors, opts = {}) {
-    const w = Math.max(640, container.clientWidth || 880);
+    const w = Math.max(280, container.clientWidth || 880);
     const h = 380;
     const padL = 50;
     const padR = 26;

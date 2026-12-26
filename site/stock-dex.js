@@ -27,6 +27,7 @@
     eventShardPromises: { tw: {}, us: {} },
     isOpen: false,
     currentUid: null,
+    compare: new Set(),
     searchModalOpen: false,
     // Shared search state
     searchState: {
@@ -162,7 +163,8 @@
         const merged = [];
         if (twIdx && Array.isArray(twIdx.items)) merged.push(...twIdx.items);
         if (usIdx && Array.isArray(usIdx.items)) merged.push(...usIdx.items);
-        DEX.indexItems = merged.length ? merged : buildFallbackIndexFromLive();
+        const fallback = buildFallbackIndexFromLive().filter(it => (it.m === "tw" && !twIdx?.items?.length) || (it.m === "us" && !usIdx?.items?.length));
+        DEX.indexItems = [...merged, ...fallback];
         // Precompute lowercase search haystack for 60fps local filtering
         for (const it of DEX.indexItems) {
           it._hay = `${it.c} ${it.n} ${it.ne || ""} ${it.s} ${it.sub} ${(it.t || []).join(" ")} ${(it.a || []).join(" ")}`.toLowerCase();
@@ -185,7 +187,7 @@
           if (shard && typeof shard === "object") Object.assign(DEX.profileCache[market], shard);
           return shard;
         })
-        .catch(() => ({}));
+        .catch(() => { delete DEX.profileShardPromises[market][sh]; return null; });
     }
     await DEX.profileShardPromises[market][sh];
     return DEX.profileCache[market][code] || null;
@@ -204,9 +206,10 @@
           }
           return shard;
         })
-        .catch(() => ({}));
+        .catch(() => { delete DEX.eventShardPromises[market][sh]; return null; });
     }
-    await DEX.eventShardPromises[market][sh];
+    const loaded = await DEX.eventShardPromises[market][sh];
+    if (loaded === null) return null;
     if (DEX.eventCache[market][code] === undefined) DEX.eventCache[market][code] = [];
     return DEX.eventCache[market][code];
   }
@@ -312,7 +315,7 @@
     const rows = shown.map(({ item, live }) => {
       const mLabel = item.m === "tw" ? "台股" : "美股";
       const mCls = item.m === "tw" ? "tw" : "us";
-      const themesHtml = (item.t || []).slice(0, 3).map((t) => `<span class="sdx-mini-tag">${esc(t)}</span>`).join("");
+      const themesHtml = (item.t || []).slice(0, 1).map((t) => `<span class="sdx-mini-tag">${esc(t)}</span>`).join("");
       const priceHtml = live && live.price != null ? `<span class="num">${live.price.toFixed(2)}</span>` : `<span class="muted">—</span>`;
       const ret1d = live && live.ret_1d != null ? fmtSigned(live.ret_1d, 2, "%") : "";
       return `
@@ -648,6 +651,7 @@
     const [profile, events] = await Promise.all([
       loadProfile(mkt, code),
       loadEvents(mkt, code),
+      ensureIndexLoaded(),
     ]);
     if (DEX.currentUid !== `${mkt}:${code}` || !DEX.isOpen) return;
 
@@ -677,18 +681,43 @@
     return `<span class="sdx-v-badge ${info.cls}">${esc(info.txt)}</span>`;
   }
 
+  function relationCandidates(market,code,sector,subIndustry,themes) {
+    const names=new Set(themes.map(t=>t.name));
+    return DEX.indexItems.filter(it=>it.m!==market||it.c!==code).map(it=>{
+      const shared=(it.t||[]).filter(t=>names.has(t));
+      const sub=!!subIndustry&&it.sub===subIndustry, sec=it.m===market&&it.s===sector;
+      const weight=shared.length*10+(sub?3:0)+(sec?1:0);
+      return {it,shared,sub,sec,live:weight?findLiveStock(it.m,it.c):null,weight};
+    }).filter(x=>x.weight>0).sort((a,b)=>b.weight-a.weight||((b.live?.rs??-1)-(a.live?.rs??-1)));
+  }
+  function renderRelations(market,code,sector,subIndustry,themes){
+    const matches=relationCandidates(market,code,sector,subIndustry,themes);
+    const shared=matches.filter(x=>x.shared.length).slice(0,6);
+    const peers=matches.filter(x=>!x.shared.length&&(x.sub||x.sec)).slice(0,4);
+    const cross=matches.filter(x=>x.it.m!==market&&x.shared.length).slice(0,4);
+    const group=(label,items)=>items.length?`<h4 class="mr3-rel-label">${label}</h4><div class="mr3-rel-grid">${items.map(x=>`<button type="button" class="mr3-rel-card" data-sdx-related="${esc(x.it.m)}:${esc(x.it.c)}"><div><strong>${esc(x.it.c)}</strong> <small>${x.it.m==="tw"?"台股":"美股"}</small><span>${esc(x.it.n)}</span><small>${esc(x.shared[0]||x.it.sub||x.it.s)}</small></div><b>${x.live?.rs??"—"}<small>RS</small></b></button>`).join("")}</div>`:"";
+    return `<section class="sdx-section mr3-relations"><div class="sdx-sec-head"><h3>產業關係探索</h3></div><div class="mr3-rel-root"><strong>${esc(code)}</strong><span>${esc(subIndustry||sector)}</span></div>${group("共同題材",shared)}${group("跨市場相關公司",cross)}${group("同產業公司",peers)}${!matches.length?'<p class="subtext">目前沒有可比對的產業或題材。</p>':""}<p class="sdx-disclaimer">依已發布產業分類及共同題材推導關聯，不代表供應、客戶或投資關係。點擊公司繼續探索。</p></section>`;
+  }
+  function compareHtml(){
+    if(!DEX.compare.size)return "";
+    const stocks=[...DEX.compare].map(uid=>{let [m,c]=uid.split(":");return {m,c,s:findLiveStock(m,c)}});
+    return `<section class="sdx-section mr3-compare"><div class="sdx-sec-head"><h3>個股比較（${stocks.length}/4）</h3><button class="btn sm" id="sdxClearCompare">清除</button></div><div class="mr3-compare-scroll"><table><thead><tr><th>指標</th>${stocks.map(x=>`<th>${esc(x.c)}<small>${x.m==="tw"?"台股":"美股"}</small></th>`).join("")}</tr></thead><tbody>${[["RS","rs"],["5日","ret_5d"],["20日","ret_20d"],["60日","ret_60d"],["RS 5日變化","rs_d5"]].map(([l,k])=>`<tr><th>${l}</th>${stocks.map(x=>`<td>${x.s?.[k]==null?"—":k.startsWith("ret")?fmtSigned(x.s[k],1,"%"):esc(x.s[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+  }
+  function bindCompare(section,drawer){section.querySelector("#sdxClearCompare")?.addEventListener("click",()=>{DEX.compare.clear();section.innerHTML="";let b=drawer.querySelector("#sdxCompareBtn");if(b)b.textContent="＋ 比較";});}
+
   function renderDrawerHTML(market, code, live, profile, events, isLoading) {
     const md = getHostData(market);
     const totalUniverse = md?.universe_count || md?.stocks?.length || null;
     const asOfDate = md?.as_of_date || "未提供";
     const cMap = new Map((md?.concept_index || []).map((c) => [c.concept_id, c]));
 
-    const name = profile?.name || live?.name || code;
+    const indexed = DEX.indexItems.find(it=>it.m===market&&it.c===code);
+    const name = profile?.name || live?.name || indexed?.n || code;
     const fullName = profile?.full_name && profile.full_name !== name ? profile.full_name : "";
     const nameEn = profile?.name_en || (market === "us" ? name : "");
-    const exchange = profile?.exchange || live?.exchange || (market === "tw" ? "TWSE" : "US");
-    const sector = profile?.official_sector || live?.sector || "未提供";
-    const subIndustry = profile?.sub_industry || live?.sub_industry || "";
+    const exchange = profile?.exchange || live?.exchange || indexed?.ex || (market === "tw" ? "TWSE" : "US");
+    const sector = profile?.official_sector || live?.sector || indexed?.s || "未提供";
+    const subIndustry = profile?.sub_industry || live?.sub_industry || indexed?.sub || "";
 
     // Merge themes from profile + live Market Radar concepts
     const themes = [];
@@ -708,6 +737,7 @@
       });
     }
 
+    for(const n of indexed?.t || []) if(!seenT.has(n)){seenT.add(n);themes.push({name:n});}
     const visualSlug = profile?.sector_visual || inferVisualFallback(sector, subIndustry, themes.map((t) => t.name));
     const starred = DEX.host?.isWatched?.(market, code) || false;
     const tvSym = live?.tv_symbol || (market === "tw" ? `${exchange === "TPEX" ? "TPEX" : "TWSE"}:${code}` : code);
@@ -728,16 +758,18 @@
 
     // Section D: Company Summary
     const summaryText = profile?.summary_zh
-      || (isLoading ? "正在載入公司基本資料..." : `${name}（${code}）屬 ${exchange} 市場「${sector}」產業。尚無深度中文簡介。`);
+      || (isLoading ? "正在載入公司基本資料..." : `${name}（${code}）屬 ${exchange} 市場「${sector}」產業。公司資料分片暫時未能載入，可重新整理或查閱官方來源。`);
     const tierBadge = profile?.profile_tier === "curated"
       ? `<span class="tag lead">已整理深度簡介</span>`
-      : `<span class="tag">官方 L1 基礎資料</span>`;
+       : `<span class="tag">${!profile ? "索引備援" : profile.profile_tier==="index_recovered" ? "市場索引基本資料" : "官方 L1 基礎資料"}</span>`;
 
     // Section F: Recent 30-day Events
     let eventsHtml = "";
     if (isLoading) {
       eventsHtml = `<div class="subtext">正在載入近期事件與公告...</div>`;
-    } else if (!events || !events.length) {
+    } else if (events === null) {
+      eventsHtml = `<div class="subtext">近期事件資料暫時無法載入，請稍後重試。</div>`;
+    } else if (!events.length) {
       eventsHtml = `<div class="sdx-empty-box">尚無近期研究紀錄<div class="subtext" style="margin-top:4px">僅呈現近 30 日具日期與來源之官方公告或已驗證事件，不虛構推論。</div></div>`;
     } else {
       eventsHtml = `<div class="sdx-event-list">${events.slice(0, 5).map((ev) => `
@@ -780,6 +812,7 @@
           </div>
           <div class="ctrl-row" style="gap:6px">
             <button type="button" class="star-btn ${starred ? "on" : ""}" id="sdxStarBtn" title="加入／取消收藏">${starred ? "★" : "☆"}</button>
+            <button type="button" class="btn sm" id="sdxCompareBtn" title="加入比較">${DEX.compare.has(market+":"+code)?"✓ 比較":"＋ 比較"}</button>
             <button type="button" class="btn sm" id="sdxCloseBtn" aria-label="關閉個股圖鑑">✕ 關閉</button>
           </div>
         </div>
@@ -841,6 +874,7 @@
           <div class="sdx-disclaimer">直接沿用 Market Radar 既有 RS 數值（0–99 相對價格強弱百分位），非公司品質或買進評級，亦獨立於 RS Scanner 技術結構評分。</div>
         </section>
 
+        <div id="sdxComparePanel">${compareHtml()}</div>
         <!-- D. Company Profile -->
         <section class="sdx-section">
           <div class="sdx-sec-head">
@@ -873,12 +907,13 @@
             <div class="sdx-tag-lbl">動態市場題材</div>
             <div class="sdx-tag-list">
               ${themes.length
-                ? themes.map((t) => `<button type="button" class="sdx-theme-btn dynamic" data-sdx-filter-theme="${esc(t.name)}" title="搜尋「${esc(t.name)}」同題材公司"># ${esc(t.name)}</button>`).join("")
+                ? themes.slice(0,4).map((t) => `<button type="button" class="sdx-theme-btn dynamic" data-sdx-filter-theme="${esc(t.name)}" title="搜尋「${esc(t.name)}」同題材公司"># ${esc(t.name)}</button>`).join("")
                 : `<span class="subtext">尚無動態題材標籤</span>`}
             </div>
           </div>
         </section>
 
+        ${renderRelations(market,code,sector,subIndustry,themes)}
         <!-- F. Recent Important Events (30-Day) -->
         <section class="sdx-section">
           <div class="sdx-sec-head">
@@ -918,6 +953,16 @@
 
   function bindDrawerEvents(drawer, market, code, live, profile) {
     drawer.querySelector("#sdxCloseBtn")?.addEventListener("click", closeDrawer);
+    drawer.querySelectorAll("[data-sdx-related]").forEach(btn=>btn.addEventListener("click",()=>{const [m,c]=btn.dataset.sdxRelated.split(":");openDrawer(m,c);}));
+    drawer.querySelector("#sdxCompareBtn")?.addEventListener("click",e=>{
+      const uid=market+":"+code;
+      if(DEX.compare.has(uid))DEX.compare.delete(uid);
+      else if(DEX.compare.size<4)DEX.compare.add(uid);
+      else {alert("最多比較四檔個股");return;}
+      e.currentTarget.textContent=DEX.compare.has(uid)?"✓ 比較":"＋ 比較";
+      const section=drawer.querySelector("#sdxComparePanel");if(section){section.innerHTML=compareHtml();bindCompare(section,drawer);}
+    });
+    const comparePanel=drawer.querySelector("#sdxComparePanel");if(comparePanel)bindCompare(comparePanel,drawer);
     drawer.querySelector("#sdxStarBtn")?.addEventListener("click", (e) => {
       DEX.host?.toggleWatch?.(market, code);
       const on = DEX.host?.isWatched?.(market, code);

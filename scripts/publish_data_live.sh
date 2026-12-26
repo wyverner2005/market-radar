@@ -25,6 +25,7 @@ case "$CMD" in
       echo "[data-live] Branch origin/$BRANCH does not exist yet; keeping workspace site/data/ if present."
       mkdir -p site/data
     fi
+    python3 -m etl.repair_stock_dex
     ;;
 
   publish)
@@ -32,6 +33,7 @@ case "$CMD" in
       echo "[data-live] ERROR: site/data is empty; refusing to publish." >&2
       exit 1
     fi
+    python3 -m etl.repair_stock_dex
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
     cp -R site/data/. "$TMP_DIR/"
