@@ -2061,11 +2061,14 @@ def run_integrity_checks(
 
     if market == "tw":
         off_cnt = analytics.get("official_market", {}).get("total_stocks", 0)
+        twse_cnt = sum(1 for s in stocks if (s.get("exchange") or "").upper() == "TWSE")
+        tpex_cnt = sum(1 for s in stocks if (s.get("exchange") or "").upper() == "TPEX")
+        board_ok = (len(stocks) >= 1500) and (twse_cnt >= 800) and (tpex_cnt >= 700)
         checks.append({
             "name": "tw_official_feed",
-            "label": "⑧ 上市櫃官方行情與三大法人",
-            "value": f"{off_cnt:,} 檔",
-            "status": "PASS" if off_cnt >= 1000 else "WARN",
+            "label": "⑧ 上市櫃官方行情與雙板母體校驗",
+            "value": f"合計 {len(stocks):,} 檔（TWSE {twse_cnt:,} / TPEx {tpex_cnt:,}｜官方日報 {off_cnt:,}）",
+            "status": "PASS" if board_ok else "FAIL",
         })
 
     statuses = {c["status"] for c in checks}
