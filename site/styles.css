@@ -2827,3 +2827,7 @@ body.sdx-lock {
   .strong-stocks-grid { grid-template-columns: 1fr; }
   .sdx-metrics-grid { grid-template-columns: 1fr; }
 }
+
+/* Only crypto live chart source labels; keep original chart layout. */
+.cr-pane-source{position:absolute;z-index:2;right:5px;bottom:2px;max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;font-weight:600;padding:2px 5px;background:rgba(18,24,34,.86);color:#f7c873;border-radius:3px;pointer-events:none}
+.cr-pane-source[data-live="yes"]{color:#7cdeb9}
