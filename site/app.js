@@ -369,6 +369,56 @@
     return STATE.chartCache[market][code] || null;
   }
 
+  // Browser-only live chart overlay. Never mutate the published snapshot or its cross-sectional RS.
+  function cryptoSnapshotStale() {
+    const m = STATE.manifest?.markets?.crypto;
+    const ms = Date.parse(m?.latest_closed_candle_utc || m?.as_of_4h_utc || STATE.data.crypto?.as_of_4h_utc || "");
+    return m?.freshness_status === "STALE" || !Number.isFinite(ms) || Date.now() - ms > 6*3600000;
+  }
+  const CR_LIVE_FIELDS = {"1d":"d1","1w":"d1","4h":"h4","30m":"m30","1h":"h1"};
+  async function liveCryptoChart(stock, tf) {
+    const reqTf = tf === "1w" ? "1d" : tf;
+    const field = CR_LIVE_FIELDS[tf];
+    if(!field || !window.BinanceMarketData || stock.tv_symbol !== "BINANCE:"+stock.code+".P")
+      throw new Error("未能驗證 Binance 永續合約");
+    const result = await window.BinanceMarketData.getCandles({symbol:stock.code,tf:reqTf,market:"BN-FUT",limit:400,maxAgeMs:86400000});
+    if(result.closedBars.length<61) throw new Error("歷史閉合 K 線不足");
+    // Exact trade OHLCV, including optional real quote volume (existing six-column snapshot is unchanged).
+    const compact=result.closedBars.map(c=>[reqTf==="1d"?new Date(c.time).toISOString().slice(0,10):c.time/1000,c.open,c.high,c.low,c.close,c.volume,c.quoteVolume]);
+    return {chart:{[field]:compact},asOf:result.lastClosedCandleTime,tf:reqTf};
+  }
+  function setCryptoPaneStatus(canvas, live, error) {
+    const box=canvas.parentElement;
+    if(!box) return;
+    let tag=box.querySelector(".cr-pane-source");
+    if(!tag){tag=document.createElement("span");tag.className="cr-pane-source";box.appendChild(tag);}
+    tag.dataset.live=live?"yes":"no";
+    if(live){
+      const stamp=window.MRCharts.formatDateTimeInTZ(new Date(live.asOf).toISOString(),PREFS.timezone,"crypto");
+      tag.textContent="Binance 即時擷取 · "+(live.tf==="1d"&& (canvas.dataset.tf||canvas.dataset.lbTf)==="1w"?"日線聚合至 ":"已收盤 ")+stamp;
+      tag.title="僅此圖即時閉合行情；全市場 RS、價格與量能標籤仍為正式快照";
+    } else {
+      tag.textContent=error?"舊快照 · 即時行情未確認":"正式快照 · 讀取即時行情…";
+      tag.title=error?String(error.message||error):"全市場快照未被修改";
+    }
+  }
+  async function drawCryptoPane(canvas, stock, tf, snapshot) {
+    if(!document.body.contains(canvas))return;
+    setCryptoPaneStatus(canvas,null,null);
+    window.MRCharts.bindCanvasInteractions(canvas);
+    if(snapshot) window.MRCharts.drawKlineChart(canvas,snapshot,stock,tf,"crypto",PREFS,-1);
+    try{
+      const live=await liveCryptoChart(stock,tf);
+      if(!document.body.contains(canvas))return;
+      window.MRCharts.drawKlineChart(canvas,live.chart,stock,tf,"crypto",PREFS,-1);
+      setCryptoPaneStatus(canvas,live,null);
+    }catch(e){
+      if(!document.body.contains(canvas))return;
+      if(!snapshot) window.MRCharts.drawKlineChart(canvas,null,stock,tf,"crypto",PREFS,-1);
+      setCryptoPaneStatus(canvas,null,e);
+    }
+  }
+
   function ensureReplay(market) {
     if (STATE.replay[market]) return Promise.resolve(STATE.replay[market]);
     if (!STATE.replayPromise[market]) {
@@ -645,7 +695,7 @@
       const stamp = key === "crypto"
         ? (cur?.as_of_4h_utc ? cur.as_of_4h_utc.slice(5, 16).replace("T", " ") + "Z" : (cur?.as_of_date || "—"))
         : (cur?.as_of_date || "—");
-      txt.textContent = `${mLbl} ${stamp}`;
+      txt.textContent = `${mLbl} ${stamp}${key==="crypto"&&cryptoSnapshotStale()?" · RS 已過期":""}`;
     }
 
     document.documentElement.classList.toggle("light", PREFS.pageTheme === "light");
@@ -3054,6 +3104,13 @@
       const code = card.dataset.cardCode;
       const stock = stocks.find((x) => x.code === code);
       if (!stock) return;
+      if (isCrypto) {
+        getChartForStock(market, stock).catch(() => null).then(rawChart => {
+          if (!document.body.contains(card)) return;
+          card.querySelectorAll("canvas.kline-canvas").forEach(canvas => drawCryptoPane(canvas, stock, canvas.dataset.tf, rawChart));
+        });
+        return;
+      }
       getChartForStock(market, stock)
         .then((rawChart) => {
           if (!document.body.contains(card)) return;
@@ -3147,7 +3204,7 @@
         <span class="mono" style="font-size:20px">${esc(st.code)}</span>
         <span class="subtext mono">1D</span>${rsBadge(st.rs, true)}
         <span class="subtext mono">4H</span>${rsBadge(st.rs_4h)}
-        <span class="tag">Binance USDT 永續</span>
+        <span class="tag">Binance USDT 永續 · RS／價格為快照</span>
         <span class="num">${window.MRCharts.formatPrice(st.close)} (${fmtPct(st.ret_24h)})</span>
         <a class="tv-link" href="${tvUrl(st.tv_symbol)}" target="_blank" rel="noopener">TradingView ↗</a>`;
     } else {
@@ -3181,9 +3238,12 @@
       </div>
       <div class="footnote">${footHtml}</div>`;
 
-    const rawChart = await getChartForStock(market, st);
+    const panes = Array.from(document.querySelectorAll("#lightboxBody canvas.kline-canvas"));
+    const rawChart = await getChartForStock(market, st).catch(err => { if (!isCrypto) throw err; return null; });
     requestAnimationFrame(() => {
-      document.querySelectorAll("#lightboxBody canvas.kline-canvas").forEach((c) => {
+      panes.forEach((c) => {
+        if (!document.body.contains(c) || STATE.lbIndex !== index || STATE.lbItems !== items) return;
+        if (isCrypto) { drawCryptoPane(c, st, c.dataset.lbTf, rawChart); return; }
         window.MRCharts.bindCanvasInteractions(c);
         window.MRCharts.drawKlineChart(c, rawChart, st, c.dataset.lbTf, market, PREFS, -1);
       });
@@ -3683,10 +3743,11 @@
         <div class="section-head">
           <h1 class="section-title">加密永續合約 RS 觀測 <span class="section-desc">Binance USDT-M 永續全市場 · ${cd.stocks.length} 檔</span></h1>
           <span class="section-desc mono" title="${esc(cd.formula_note || "")}">
-            已收盤基準 ${esc(asOfLocal)} (${tzLbl}) · <span class="tag">${esc(cd.formula_version || "crypto_rs_v3.0")}</span>
+            RS 快照基準 ${esc(asOfLocal)} (${tzLbl}) · <span class="tag">${esc(cd.formula_version || "crypto_rs_v3.0")}</span>
           </span>
         </div>
 
+        <div class="freshness-strip" role="status"><span class="tag ${cryptoSnapshotStale()?"early":"lead"}">${cryptoSnapshotStale()?"RS 快照已過期":"RS／市場統計快照"}</span> <span class="subtext">圖牆與放大圖按需直接讀取 Binance 已收盤 K 線；排名、篩選、價格及統計仍以此快照為準。即時圖未確認時保留舊圖。</span></div>
         <div class="overview-4grid">
           <div class="stat-card">
             <div class="stat-label-row">
@@ -3756,6 +3817,7 @@
             <input type="search" id="crSearchInput" placeholder="搜尋合約（如 SOL、BTC）" value="${esc(STATE.crSearch)}" style="width:170px"/>
           </div>
           <div class="ctrl-row">
+            <button class="btn sm" id="crRefreshLiveBtn" title="依最新已收盤時間刷新當前圖牆，不重算排名">更新即時圖</button>
             <button class="btn sm primary" id="crExportTvBtn" title="匯出 BINANCE:XXXUSDT.P 清單至 TradingView">匯出 TV 清單 (${list.length})</button>
           </div>
         </div>
@@ -3855,6 +3917,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => { STATE.crWallLimit = 16; STATE.crTablePage = 1; render(); }, 180);
     });
+    root.querySelector("#crRefreshLiveBtn")?.addEventListener("click", () => render());
     root.querySelector("#crExportTvBtn")?.addEventListener("click", () => exportCryptoTradingViewWatchlist(list));
     root.querySelector("#crToggleMobileFilters")?.addEventListener("click", () => { STATE.crMobileFiltersOpen = !STATE.crMobileFiltersOpen; render(); });
     root.querySelectorAll("[data-crcols]").forEach((btn) =>
