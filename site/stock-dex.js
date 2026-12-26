@@ -683,20 +683,32 @@
 
   function relationCandidates(market,code,sector,subIndustry,themes) {
     const names=new Set(themes.map(t=>t.name));
+    const own=getHostData(market);
+    const ownStock=findLiveStock(market,code);
+    const ownIds=new Set(ownStock?.concepts||[]);
+    const ownKeys=new Set((own?.concept_index||[]).filter(c=>ownIds.has(c.concept_id)||names.has(c.name)).map(c=>c.pair_key).filter(Boolean));
+    const other=market==="tw"?"us":"tw", otherData=getHostData(other);
+    const mapped=(otherData?.concept_index||[]).filter(c=>c.pair_key&&ownKeys.has(c.pair_key));
+    const mappedIds=new Map(mapped.map(c=>[c.concept_id,c.name]));
+    const mappedNames=new Set(mapped.map(c=>c.name));
+    const liveMaps=Object.fromEntries(["tw","us"].map(m=>[m,new Map((getHostData(m)?.stocks||[]).map(s=>[s.code,s]))]));
     return DEX.indexItems.filter(it=>it.m!==market||it.c!==code).map(it=>{
-      const shared=(it.t||[]).filter(t=>names.has(t));
+      const live=liveMaps[it.m].get(it.c)||null;
+      const direct=(it.t||[]).filter(t=>names.has(t));
+      const paired=it.m===other?[...(it.t||[]).filter(t=>mappedNames.has(t)),...(live?.concepts||[]).filter(id=>mappedIds.has(id)).map(id=>mappedIds.get(id))]:[];
+      const shared=[...new Set([...direct,...paired])];
       const sub=!!subIndustry&&it.sub===subIndustry, sec=it.m===market&&it.s===sector;
       const weight=shared.length*10+(sub?3:0)+(sec?1:0);
-      return {it,shared,sub,sec,live:weight?findLiveStock(it.m,it.c):null,weight};
+      return {it,shared,sub,sec,live,weight,paired:paired.length>0};
     }).filter(x=>x.weight>0).sort((a,b)=>b.weight-a.weight||((b.live?.rs??-1)-(a.live?.rs??-1)));
   }
   function renderRelations(market,code,sector,subIndustry,themes){
     const matches=relationCandidates(market,code,sector,subIndustry,themes);
-    const shared=matches.filter(x=>x.shared.length).slice(0,6);
+    const shared=matches.filter(x=>x.shared.length&&x.it.m===market).slice(0,6);
     const peers=matches.filter(x=>!x.shared.length&&(x.sub||x.sec)).slice(0,4);
     const cross=matches.filter(x=>x.it.m!==market&&x.shared.length).slice(0,4);
     const group=(label,items)=>items.length?`<h4 class="mr3-rel-label">${label}</h4><div class="mr3-rel-grid">${items.map(x=>`<button type="button" class="mr3-rel-card" data-sdx-related="${esc(x.it.m)}:${esc(x.it.c)}"><div><strong>${esc(x.it.c)}</strong> <small>${x.it.m==="tw"?"台股":"美股"}</small><span>${esc(x.it.n)}</span><small>${esc(x.shared[0]||x.it.sub||x.it.s)}</small></div><b>${x.live?.rs??"—"}<small>RS</small></b></button>`).join("")}</div>`:"";
-    return `<section class="sdx-section mr3-relations"><div class="sdx-sec-head"><h3>產業關係探索</h3></div><div class="mr3-rel-root"><strong>${esc(code)}</strong><span>${esc(subIndustry||sector)}</span></div>${group("共同題材",shared)}${group("跨市場相關公司",cross)}${group("同產業公司",peers)}${!matches.length?'<p class="subtext">目前沒有可比對的產業或題材。</p>':""}<p class="sdx-disclaimer">依已發布產業分類及共同題材推導關聯，不代表供應、客戶或投資關係。點擊公司繼續探索。</p></section>`;
+    return `<section class="sdx-section mr3-relations"><div class="sdx-sec-head"><h3>產業關係探索</h3></div><div class="mr3-rel-root"><strong>${esc(code)}</strong><span>${esc(subIndustry||sector)}</span></div>${group("共同題材",shared)}${group("跨市場相關公司",cross)}${group("同產業公司",peers)}${!matches.length?'<p class="subtext">目前沒有可比對的產業或題材。</p>':""}<p class="sdx-disclaimer">依已發布產業分類、共同題材及跨市場題材對照推導關聯，不代表供應、客戶或投資關係。點擊公司繼續探索。</p></section>`;
   }
   function compareHtml(){
     if(!DEX.compare.size)return "";
