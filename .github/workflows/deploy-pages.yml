@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout static site code from main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Overlay latest market data from data-live branch
         run: bash scripts/publish_data_live.sh restore

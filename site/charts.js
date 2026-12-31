@@ -483,18 +483,18 @@ window.MRCharts = (function () {
     const { candles: allCandles, supported, reason } = getCandlesForTF(rawChartObj, tf, market);
     if (!supported) {
       ctx.fillStyle = palette.text;
-      ctx.font = '600 13px "Noto Sans TC", Inter, sans-serif';
+      ctx.font = '600 14px "Noto Sans TC", Inter, sans-serif';
       ctx.textAlign = "center";
       ctx.fillText(reason || "此週期未提供資料", width / 2, height / 2);
       return;
     }
     if (!allCandles || allCandles.length < 2) {
       ctx.fillStyle = palette.text;
-      ctx.font = '600 13px "Noto Sans TC", Inter, sans-serif';
+      ctx.font = '600 14px "Noto Sans TC", Inter, sans-serif';
       ctx.textAlign = "center";
       if (tf === "1h" || tf === "4h") {
         ctx.fillText(`1H / 4H 僅預先收錄前 220 強領袖股`, width / 2, height / 2 - 10);
-        ctx.font = '12px "Noto Sans TC", Inter, sans-serif';
+        ctx.font = '13px "Noto Sans TC", Inter, sans-serif';
         ctx.fillText(`可檢視 1D / 1W 或點擊右上方 TradingView`, width / 2, height / 2 + 12);
       } else {
         ctx.fillText(`無 ${tf.toUpperCase()} K 線資料`, width / 2, height / 2);
@@ -524,9 +524,9 @@ window.MRCharts = (function () {
     const spikeFlags = spikeFlagsAll.slice(startIdx, endIdx);
 
     const padTop = width < 760 ? 46 : 26;
-    const padBottom = 22;
+    const padBottom = 25;
     const padLeft = 8;
-    const padRight = 62;
+    const padRight = 76;
     const rightSpaceBars = 2.5; // Right breathing room matching TradingView / RS Scanner
     const plotW = Math.max(40, width - padLeft - padRight);
     const plotH = Math.max(50, height - padTop - padBottom);
@@ -572,7 +572,7 @@ window.MRCharts = (function () {
 
     // Horizontal Grid & Right Price Axis
     const gridLines = 4;
-    ctx.font = '10.5px "JetBrains Mono", monospace';
+    ctx.font = '12px "JetBrains Mono", monospace';
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     for (let g = 0; g <= gridLines; g++) {
@@ -685,17 +685,17 @@ window.MRCharts = (function () {
     ctx.fillStyle = palette.priceTagBg;
     ctx.fillRect(width - padRight + 1, yLast - 9, padRight - 2, 18);
     ctx.fillStyle = palette.priceTagText;
-    ctx.font = '600 10.5px "JetBrains Mono", monospace';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(formatPrice(lastC.close), width - padRight + 5, yLast);
 
     // X-Axis Time Labels (Timezone-aware, pixel-width adaptive so labels never touch)
     ctx.fillStyle = palette.text;
-    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.font = '12px "JetBrains Mono", monospace';
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    const minTickPx = (tf === "1d" || tf === "1w") ? 72 : 108;
+    const minTickPx = (tf === "1d" || tf === "1w") ? 84 : 124;
     const maxTicks = Math.max(2, Math.min(5, Math.floor(plotW / minTickPx)));
     const labelStep = Math.max(1, Math.floor(candles.length / maxTicks));
     for (let i = Math.floor(labelStep * 0.75); i < candles.length - 3; i += labelStep) {
@@ -737,7 +737,7 @@ window.MRCharts = (function () {
     ctx.beginPath();
     ctx.rect(padLeft, 0, plotW, padTop);
     ctx.clip();
-    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = palette.legendText;
@@ -757,7 +757,7 @@ window.MRCharts = (function () {
     const prefix = `${tf.toUpperCase()} ${timeStr}  O:${formatPrice(ac.open)} H:${formatPrice(ac.high)} L:${formatPrice(ac.low)} C:${formatPrice(ac.close)}  ${maSummary}`;
     const twoRows = padTop > 26;
     const prefixW = ctx.measureText(prefix).width;
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.font = '700 12px "JetBrains Mono", monospace';
     let volLabel = volText + volMaText + spikeText;
     if (ctx.measureText(volLabel).width + 10 > plotW) volLabel = volText + spikeText;
     const volW = Math.min(plotW, ctx.measureText(volLabel).width + 10);
@@ -767,11 +767,11 @@ window.MRCharts = (function () {
     ctx.beginPath();
     ctx.rect(padLeft, 0, twoRows ? plotW : Math.max(0, volX - padLeft - 3), 24);
     ctx.clip();
-    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
     ctx.fillStyle = palette.legendText;
     ctx.fillText(prefix, padLeft + 2, 13);
     ctx.restore();
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.font = '700 12px "JetBrains Mono", monospace';
     ctx.fillStyle = isCream ? 'rgba(217, 173, 88, 0.32)' : 'rgba(217, 173, 88, 0.24)';
     ctx.strokeStyle = isCream ? '#b45309' : '#D9AD58';
     ctx.lineWidth = 1;
