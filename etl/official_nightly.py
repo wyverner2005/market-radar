@@ -310,6 +310,7 @@ def main(argv=None):
     p.add_argument("--date", required=True)
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--replay", type=Path, help="Existing raw response files; not a new live request")
+    p.add_argument("--daily-radar", action="store_true", help="Daily-only website candidate; legacy hourly gates not required")
     args=p.parse_args(argv)
     expected=expected_latest_closed_bar_utc("tw","1d").astimezone(ZoneInfo("Asia/Taipei")).date().isoformat()
     args.root.mkdir(parents=True,exist_ok=True)
@@ -327,6 +328,11 @@ def main(argv=None):
                       adjusted_history="UNVERIFIED",history_sufficient_symbols=0,signal_eligible_symbols=0,
                       tw1h_status="SOURCE_ERROR",tw1h_watermark=None,
                       blockers=["adjusted_history_and_contiguous_coverage_unverified","missing_1h_authorized_source"])
+        if args.daily_radar:
+            report.pop("tw1h_status",None)
+            report.pop("tw1h_watermark",None)
+            report["blockers"]=[b for b in report["blockers"] if b!="missing_1h_authorized_source"]
+            report["scope"]="equity_daily_only"
         if any(b["missing_from_feed"] or b["not_in_master"] for b in boards.values()):
             report["blockers"].append("master_quote_differences_unreconciled")
         with open_store(args.root/"candidate.sqlite3") as con:

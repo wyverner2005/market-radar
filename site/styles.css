@@ -2831,3 +2831,7 @@ body.sdx-lock {
 /* Only crypto live chart source labels; keep original chart layout. */
 .cr-pane-source{position:absolute;z-index:2;right:5px;bottom:2px;max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:600;padding:2px 5px;background:rgba(18,24,34,.86);color:#f7c873;border-radius:3px;pointer-events:none}
 .cr-pane-source[data-live="yes"]{color:#7cdeb9}
+
+/* Daily Radar: visibly distinguish archived rankings from accepted signals. */
+.daily-radar-notice { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid #d9ad58; border-radius: 8px; background: var(--surface); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .daily-radar-notice { font-size: 15px; } .rs-card-actions { flex-wrap: wrap; } }

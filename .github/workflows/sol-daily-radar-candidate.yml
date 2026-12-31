@@ -1,0 +1,52 @@
+name: Market Radar Daily-only Candidate (manual, NO PUBLISH)
+on:
+  workflow_dispatch:
+    inputs:
+      expected_tw_date:
+        description: Expected latest closed TW session YYYY-MM-DD
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  daily-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore a private read-only copy of the last published snapshot
+        run: |
+          mkdir -p candidate-input
+          git fetch --depth=1 origin refs/heads/data-live
+          git archive FETCH_HEAD | tar -x -C candidate-input
+      - name: Fetch dated official TW raw close once; no Yahoo or hourly intake
+        env:
+          EXPECTED: ${{ inputs.expected_tw_date }}
+        run: |
+          set +e
+          python -m etl.official_nightly --daily-radar --date "$EXPECTED" --root candidate-official
+          rc=$?
+          set -e
+          [ "$rc" = 2 ]
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path("candidate-official/acceptance.json").read_bytes())
+          assert r.get("raw_intake")=="PASS", r.get("error","official input failed")
+          assert r.get("scope")=="equity_daily_only"
+          PY
+      - name: Daily-only acceptance; US archived until an authorized live source exists
+        run: |
+          SNAPSHOT="$(python -c 'import json; print(json.load(open("candidate-official/acceptance.json"))["verified_snapshot"])')"
+          python -m etl.run_pipeline --daily-radar-candidate --data candidate-input --as-of "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" --official-db candidate-official/candidate.sqlite3 --official-snapshot "$SNAPSHOT" --out candidate-daily
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: market-radar-daily-candidate-${{ github.run_id }}
+          path: |
+            candidate-official/acceptance.json
+            candidate-daily/acceptance.json
+          retention-days: 14

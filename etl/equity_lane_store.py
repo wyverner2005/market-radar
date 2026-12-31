@@ -17,7 +17,7 @@ from . import official_nightly as n
 from .equity_hourly import boundary, contiguous_hourly_tail
 from .verify_update_chain import _validate_ohlcv_series
 
-CLOCKS = {"tw1d": {"1d"}, "tw1h": {"1h"}, "us": {"1d","1h"}}
+CLOCKS = {"tw1d": {"1d"}, "tw1h": {"1h"}, "us": {"1d","1h"}, "us1d": {"1d"}}
 SCHEMA = "private-equity-lanes-v1"
 
 def read_db(path):
@@ -195,7 +195,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--store",type=Path,required=True)
     p.add_argument("--snapshots",type=Path,required=True)
-    p.add_argument("--lane",choices=tuple(CLOCKS))
+    p.add_argument("--lane",choices=("tw1d","tw1h","us"))
     p.add_argument("--input-db",type=Path)
     p.add_argument("--input-snapshot",type=Path)
     a=p.parse_args(argv)

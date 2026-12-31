@@ -1,0 +1,18 @@
+{
+  "mode": "PRIVATE_ARCHIVED_REAL_INPUTS",
+  "checks": {
+    "older_actual_tw": "WATERMARK_REGRESSION",
+    "stale_expected_tw": "CAS_CONFLICT",
+    "tampered_actual_tw": "shard_hash_mismatch"
+  },
+  "heads_before": {
+    "tw1d": "0d376fcb3e34cc22f0e00490a0c8c3d017246dcbcf1ac591e9a1dcd285e11179",
+    "us1d": "43b4ceaf3f9a038c50f58843c7d774175b48522ccef9e59b0e04e53c8e5b09f9"
+  },
+  "heads_after": {
+    "tw1d": "0d376fcb3e34cc22f0e00490a0c8c3d017246dcbcf1ac591e9a1dcd285e11179",
+    "us1d": "43b4ceaf3f9a038c50f58843c7d774175b48522ccef9e59b0e04e53c8e5b09f9"
+  },
+  "all_heads_unchanged": true,
+  "production_rollback_tested": false
+}

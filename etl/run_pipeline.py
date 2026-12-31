@@ -2626,6 +2626,9 @@ def run_equity_intraday_1h_refresh(
 
 
 def main() -> int:
+    if "--daily-radar-candidate" in sys.argv[1:]:
+        from .daily_radar import main as daily_candidate_main
+        return daily_candidate_main([a for a in sys.argv[1:] if a != "--daily-radar-candidate"])
     parser = argparse.ArgumentParser(description="Market Radar V3 Full-Market Autonomous ETL Pipeline")
     parser.add_argument("--market", choices=["tw", "us", "global", "crypto", "all"], default="all")
     parser.add_argument("--official-daily-candidate", action="store_true", help="Isolated TW official 1D intake only; no Yahoo, no production publish")
