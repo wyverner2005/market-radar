@@ -819,7 +819,7 @@
         <div class="sdx-drawer-bar">
           <div class="sdx-drawer-bar-id">
             <span class="sdx-mkt-pill ${market}">${market === "tw" ? "台股 TW" : "美股 US"}</span>
-            <span class="mono" style="font-weight:700;font-size:16px">${esc(code)}</span>
+            <span class="mono" style="font-weight:700;font-size:18px">${esc(code)}</span>
             <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</span>
           </div>
           <div class="ctrl-row" style="gap:6px">
@@ -874,12 +874,12 @@
             </div>
             <div class="sdx-m-card">
               <div class="sdx-m-lbl">所屬族群排名</div>
-              <div class="sdx-m-val" style="font-size:14.5px">${secRankStr}</div>
+              <div class="sdx-m-val" style="font-size:16px">${secRankStr}</div>
               <div class="sdx-m-sub">板塊平均 RS <strong class="num">${live?.sector_rs ?? "未提供"}</strong></div>
             </div>
             <div class="sdx-m-card">
               <div class="sdx-m-lbl">收盤價 / 日成交額</div>
-              <div class="sdx-m-val num">${priceStr} <span style="font-size:13px">${live?.ret_1d != null ? fmtSigned(live.ret_1d, 2, "%") : ""}</span></div>
+              <div class="sdx-m-val num">${priceStr} <span style="font-size:14.5px">${live?.ret_1d != null ? fmtSigned(live.ret_1d, 2, "%") : ""}</span></div>
               <div class="sdx-m-sub">20D ${live?.ret_20d != null ? fmtSigned(live.ret_20d, 1, "%") : "未提供"} · 量 ${turnoverStr}</div>
             </div>
           </div>

@@ -151,14 +151,16 @@ def table_rows(payload, board, day, master):
     return rows, {"quote_date": day, "raw_count": len(t["data"]), "master_count": len(master), "common_count": len(seen), "valid_count": len(rows), "coverage_pct": round(100*coverage, 4), "no_quote": sorted(no_quote), "missing_from_feed": missing, "not_in_master": unknown}
 
 
-def index_rows(payload, twse, day):
-    require(str(payload.get("stat")).lower() == "ok" and _roc_to_iso(payload.get("date")) == day, "TAIEX:date_or_stat")
+def index_rows(payload, twse, day, *, as_of=None):
+    as_of = as_of or day
+    require(day <= as_of, "TAIEX:requested_after_as_of")
+    require(str(payload.get("stat")).lower() == "ok" and _roc_to_iso(payload.get("date")) == as_of, "TAIEX:date_or_stat")
     require(payload.get("fields") == ["日期", "開盤指數", "最高指數", "最低指數", "收盤指數"], "TAIEX:fields")
     result = {}
     for d, o, h, l, c in payload["data"]:
         d = _roc_to_iso(d)
         require(bool(d) and d not in result, "TAIEX:invalid_duplicate_date")
-        if d > day:
+        if d > as_of:
             raise ValueError("TAIEX:future_row")
         b = dict(zip(("open", "high", "low", "close"), map(number, (o,h,l,c))))
         price_valid(b)
@@ -193,6 +195,8 @@ def open_store(path):
     CREATE TABLE IF NOT EXISTS generation(lane TEXT,watermark TEXT,generation TEXT PRIMARY KEY,metadata TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS raw_bar(generation TEXT, symbol TEXT, payload TEXT NOT NULL,PRIMARY KEY(generation,symbol));
     CREATE TABLE IF NOT EXISTS head(lane TEXT PRIMARY KEY,watermark TEXT NOT NULL,generation TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS historical_session(trade_date TEXT PRIMARY KEY,hash TEXT NOT NULL,metadata TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS historical_bar(trade_date TEXT,symbol TEXT,payload TEXT NOT NULL,PRIMARY KEY(trade_date,symbol));
     """)
     return con
 
@@ -276,6 +280,12 @@ def contiguous_history(con, rows, day, limit=220):
     for symbol, watermark in con.execute(
         "SELECT DISTINCT r.symbol,g.watermark FROM raw_bar r JOIN generation g ON g.generation=r.generation WHERE lane='tw1d' AND watermark < ?", (day,)
     ):
+        prior.setdefault(symbol,set()).add(watermark)
+    # Fail closed if an archived session was corrupted, before counting it as coverage.
+    from .official_history import verify_session
+    for watermark, in con.execute("SELECT trade_date FROM historical_session WHERE trade_date < ?", (day,)):
+        verify_session(con, watermark)
+    for symbol, watermark in con.execute("SELECT b.symbol,b.trade_date FROM historical_bar b JOIN historical_session s ON b.trade_date=s.trade_date WHERE b.trade_date < ?", (day,)):
         prior.setdefault(symbol,set()).add(watermark)
     sessions = []
     d = date.fromisoformat(day)
