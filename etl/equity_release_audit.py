@@ -104,6 +104,7 @@ def audit_candidate(db, snapshot):
     with sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True) as con:
         heads = dict(con.execute("SELECT lane,watermark FROM head"))
         m = n.verify_export(con,snapshot)
+        n.require(m["lane"]=="tw1d" and con.execute("SELECT watermark,generation FROM head WHERE lane=?",("tw1d",)).fetchone()==(m["watermark"],m["generation"]),"CANDIDATE_HEAD_MISMATCH")
         rows = [json.loads(r[0]) for r in con.execute("SELECT payload FROM raw_bar WHERE generation=?", (m["generation"],))]
         n.contiguous_history(con,rows,m["watermark"])
         coverage = {str(i):sum(r["contiguous_raw_sessions"]>=i for r in rows if r["board"]!="TAIEX") for i in (4,25,52,220)}
