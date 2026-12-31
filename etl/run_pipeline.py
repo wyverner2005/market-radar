@@ -74,8 +74,10 @@ from .market_calendar import (
     validate_manifest_entry_fail_closed,
     validate_manifest_fail_closed,
 )
+from .equity_hourly import reconcile as reconcile_equity_hourly, contiguous_hourly_tail
 from .verify_update_chain import (
     compute_snapshot_evidence,
+    _validate_ohlcv_series,
     verify_market_snapshot_consistency,
 )
 from .metrics import (
@@ -399,35 +401,69 @@ def _sync_1h_dynamic(
     market: str = "tw",
 ) -> dict[str, dict[str, Any]]:
     """Fetch prioritized 1H bars within time budget, strictly sanitizing unclosed & synthetic zero-vol bars."""
+    import hashlib
     now_dt = datetime.now(timezone.utc)
     merged: dict[str, dict[str, Any]] = {}
-    for sym, entry in cached_meta.items():
-        clean_cached, _ = sanitize_intraday_bars(market, "1h", entry.get("bars", []), now_utc=now_dt)
-        merged[sym] = {**entry, "bars": clean_cached}
+    # Immutable source observations (including quarantine) survive cache normalization.
+    conn.execute("""CREATE TABLE IF NOT EXISTS equity_hourly_receipt(
+        market TEXT, symbol TEXT, digest TEXT, raw_json TEXT NOT NULL,
+        reconciliation_json TEXT NOT NULL, observed_at TEXT NOT NULL,
+        PRIMARY KEY(market,symbol,digest))""")
 
+    def normalize(sym, raw):
+        clean, evidence = reconcile_equity_hourly(market, raw, now_dt)
+        original = json.dumps(raw,ensure_ascii=False,separators=(",",":"))
+        ev_json = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))
+        key = hashlib.sha256((original+"\n"+ev_json).encode()).hexdigest()
+        conn.execute("INSERT OR IGNORE INTO equity_hourly_receipt VALUES(?,?,?,?,?,?)",
+                     (market,sym,key,original,ev_json,now_dt.isoformat()))
+        # Consumers see only the last contiguous segment. Older valid segments
+        # remain in the receipt; a missing interval cannot bridge a moving average.
+        size = min(180,evidence["contiguous_tail"])
+        return clean[-size:] if size else [], evidence
+
+    def cache_rows(bars):
+        return [dict(zip(("t","o","h","l","c","v"),b)) for b in bars]
+
+    for sym, entry in cached_meta.items():
+        clean, evidence = normalize(sym, entry.get("bars", []))
+        merged[sym] = {**entry, "bars": clean}
+        if clean != entry.get("bars", []):
+            # Preserve original timestamp: repairing an archive is not a current fetch.
+            conn.execute("UPDATE ohlcv_1h_cache SET bars_json=? WHERE symbol=?",
+                         (json.dumps(cache_rows(clean),separators=(",",":")),sym))
+    conn.commit()
     if not to_fetch or max_seconds <= 0:
         return merged
 
     fetched, _ = fetch_yahoo_batch(
-        to_fetch,
-        interval="60m",
-        default_range="3mo",
-        max_workers=4,
-        pace_sec=0.052,
-        max_seconds=float(max_seconds),
+        to_fetch, interval="60m", default_range="3mo", max_workers=4,
+        pace_sec=0.052, max_seconds=float(max_seconds),
     )
     for sym, bars in fetched.items():
-        clean_bars, _ = sanitize_intraday_bars(market, "1h", bars, now_utc=now_dt)
-        trimmed = clean_bars[-180:]
-        if not trimmed:
+        trimmed, evidence = normalize(sym, bars)
+        old=merged.get(sym, {})
+        old_bars=old.get("bars") or []
+        if old_bars and (evidence["fatal"] or evidence["unresolved_sessions"]):
+            z=ZoneInfo("Asia/Taipei" if market=="tw" else "America/New_York")
+            bad=set(evidence["unresolved_sessions"])
+            if evidence["fatal"] or any(datetime.fromtimestamp(b[0],timezone.utc).astimezone(z).date().isoformat() in bad for b in old_bars):
+                # Contradicted cached observations cannot stay fresh. Preserve
+                # old raw receipt, quarantine affected sessions, use safe tail.
+                safe=[] if evidence["fatal"] else [b for b in old_bars if datetime.fromtimestamp(b[0],timezone.utc).astimezone(z).date().isoformat() not in bad]
+                tail=contiguous_hourly_tail(market,safe)
+                old_bars=safe[-tail:] if tail else []
+                merged[sym]={**old,"bars":old_bars}
+                conn.execute("UPDATE ohlcv_1h_cache SET bars_json=? WHERE symbol=?",
+                             (json.dumps(cache_rows(old_bars),separators=(",",":")),sym))
+        if not trimmed or (old_bars and trimmed[-1][0]<old_bars[-1][0]):
             continue
-        tier = tier_by_sym.get(sym, "")
-        updated_at = upsert_1h_bars(conn, sym, trimmed, tier=tier)
-        merged[sym] = {
-            "updated_at": updated_at,
-            "tier": tier,
-            "bars": [[b["t"], b["o"], b["h"], b["l"], b["c"], b["v"]] for b in trimmed],
-        }
+        if len(trimmed)<STRUCTURE_MIN_CLOSED_BARS and len(old_bars)>=STRUCTURE_MIN_CLOSED_BARS:
+            # Never bridge disjoint observations or shorten a usable prior cache.
+            continue
+        tier=tier_by_sym.get(sym,"")
+        updated_at=upsert_1h_bars(conn,sym,cache_rows(trimmed),tier=tier)
+        merged[sym]={"updated_at":updated_at,"tier":tier,"bars":trimmed}
     conn.commit()
     return merged
 
@@ -456,6 +492,7 @@ def _build_equity_timeframe_validation(
     h1_fresh = 0
     h1_future = 0
     h1_struct_eligible = 0
+    h1_struct_fresh = 0
     h1_mismatch = 0
     latest_h1_close_ms = 0
 
@@ -474,7 +511,12 @@ def _build_equity_timeframe_validation(
         b1h = st.get("bars_1h") or []
         if len(b1h) >= 5:
             h1_valid += 1
-            if len(b1h) >= STRUCTURE_MIN_CLOSED_BARS:
+            valid, _ = _validate_ohlcv_series(b1h, market=market, tf="1h", max_close_ms=exp_1h_ms)
+            if not valid:
+                h1_future += 1
+                continue
+            eligible = contiguous_hourly_tail(market, b1h) >= STRUCTURE_MIN_CLOSED_BARS
+            if eligible:
                 h1_struct_eligible += 1
             last_open_ms = int(b1h[-1][0]) * 1000
             try:
@@ -486,6 +528,7 @@ def _build_equity_timeframe_validation(
                 latest_h1_close_ms = last_close_ms
             if last_close_ms == exp_1h_ms:
                 h1_fresh += 1
+                h1_struct_fresh += int(eligible)
             elif last_close_ms > exp_1h_ms:
                 h1_future += 1
             # Same-day 1D vs last closed 1H consistency check (<= 0.5% tolerance)
@@ -494,7 +537,8 @@ def _build_equity_timeframe_validation(
                 h1_date = datetime.fromtimestamp(last_open_ms / 1000.0, tz=timezone.utc).astimezone(tz).date().isoformat()
                 d_close = float(b1d[-1][4])
                 h_close = float(b1h[-1][4])
-                if h1_date == as_of_date and d_close > 0 and abs(h_close - d_close) / d_close * 100.0 > 0.5:
+                session_close_ms = int(session_close_local(market, datetime.fromisoformat(h1_date).date()).timestamp()*1000)
+                if h1_date == as_of_date and last_close_ms == session_close_ms and d_close > 0 and abs(h_close - d_close) / d_close * 100.0 > 0.5:
                     h1_mismatch += 1
 
     latest_1d_utc = daily_close_utc_iso(market, as_of_date)
@@ -508,15 +552,6 @@ def _build_equity_timeframe_validation(
     h1_hist_cov_pct = round(100.0 * h1_struct_eligible / denom, 2)
     h1_fresh_pct = round(100.0 * h1_fresh / denom, 2)
     # Structure-eligible & fresh 1H scan rate (symbols that have both >=52 closed 1H bars AND exact aligned expected 1H bar)
-    h1_struct_fresh = 0
-    for st in stocks:
-        b1h_s = st.get("bars_1h") or []
-        if len(b1h_s) >= STRUCTURE_MIN_CLOSED_BARS:
-            try:
-                if normalize_and_validate_bar_close_ms(market, "1h", int(b1h_s[-1][0]) * 1000) == exp_1h_ms:
-                    h1_struct_fresh += 1
-            except ValueError:
-                pass
     h1_scan_rate_pct = round(100.0 * h1_struct_fresh / denom, 2)
 
     d1_fresh_info = classify_market_freshness(
@@ -2454,7 +2489,19 @@ def run_equity_intraday_1h_refresh(
         existing_ch = (shard_by_idx.get(sh_i) or {}).get(code) or {}
         b1d = existing_ch.get("d1") or []
         entry = merged_1h.get(ys)
-        b1h = entry["bars"] if entry else (existing_ch.get("h1") or [])
+        if entry:
+            b1h = entry["bars"]
+        else:
+            clean, ev = reconcile_equity_hourly(m, existing_ch.get("h1") or [], now_dt)
+            tail=ev["contiguous_tail"]
+            b1h=clean[-tail:] if tail else []
+        # Always remove invalid legacy content from a staged shard, even when
+        # fewer than five valid bars survive. No production publication here.
+        if sh_i in shard_by_idx and code in shard_by_idx[sh_i]:
+            shard_by_idx[sh_i][code]["h1"] = b1h
+        if code in top_bundle:
+            top_bundle[code]["h1"] = b1h
+        st["has_1h"] = len(b1h) >= 5
         if len(b1h) >= 5:
             updated_cnt += 1
             st["has_1h"] = True

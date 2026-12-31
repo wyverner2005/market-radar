@@ -570,7 +570,7 @@ class TestP0V23Hardening(unittest.TestCase):
             {
                 "code": "2330",
                 "bars_1d": [["2026-12-29", 100, 102, 99, 101, 1000]] * 30,
-                "bars_1h": [[int(datetime(2026, 12, 29, 5, 0, tzinfo=timezone.utc).timestamp()), 100, 102, 99, 101, 500]] * 55,
+                "bars_1h": _mk_tw_1h_bars(datetime(2026, 12, 29, 5, 30, tzinfo=timezone.utc), close=101),
             },
             {
                 "code": "2317",
@@ -705,12 +705,12 @@ class TestP0V23Hardening(unittest.TestCase):
             {
                 "code": "2330",
                 "bars_1d": [["2026-12-29", 100, 102, 99, 101, 1000]] * 30,
-                "bars_1h": [[open_12_tst, 100, 102, 99, 101, 500]] * 55,
+                "bars_1h": _mk_tw_1h_bars(datetime.fromtimestamp(open_12_tst+3600, timezone.utc), close=101),
             },
             {
                 "code": "2317",
                 "bars_1d": [["2026-12-29", 100, 102, 99, 101, 1000]] * 30,
-                "bars_1h": [[open_11_tst, 100, 102, 99, 101, 500]] * 55,
+                "bars_1h": _mk_tw_1h_bars(datetime.fromtimestamp(open_11_tst+3600, timezone.utc), close=101),
             },
             {
                 "code": "2454",
@@ -737,7 +737,7 @@ class TestP0V23Hardening(unittest.TestCase):
             {
                 "code": "2330",
                 "bars_1d": [["2026-12-30", 100, 102, 99, 101, 1000]] * 30,
-                "bars_1h": [[open_13_tst, 100, 102, 99, 101, 500]] * 55,
+                "bars_1h": _mk_tw_1h_bars(datetime.fromtimestamp(open_13_tst+1800, timezone.utc), close=101),
             }
         ]
         for i in range(99):

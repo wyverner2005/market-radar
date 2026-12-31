@@ -13,6 +13,7 @@ from .market_calendar import (
     normalize_and_validate_bar_close_ms, is_trading_day,
 )
 from .verify_update_chain import _validate_ohlcv_series
+from .equity_hourly import contiguous_hourly_tail
 from . import official_nightly as n
 
 
@@ -72,6 +73,10 @@ def audit_market(root, market, now):
                     fresh = bars[-1][0]==expected_d
                 else:
                     fresh = normalize_and_validate_bar_close_ms(market,"1h",int(bars[-1][0])*1000)==max_h
+                    if contiguous_hourly_tail(market,bars)>=52:
+                        counts["1h_contiguous52"]+=1
+                        if fresh:
+                            counts["1h_fresh_contiguous52"]+=1
                 counts[f"{tf}_fresh" if fresh else f"{tf}_stale"] += 1
                 if tf=="1h" and code in h1_required and fresh:
                     counts["declared_1h_fresh"] += 1
@@ -104,8 +109,54 @@ def audit_candidate(db, snapshot):
         coverage = {str(i):sum(r["contiguous_raw_sessions"]>=i for r in rows if r["board"]!="TAIEX") for i in (4,25,52,220)}
         return {"heads":heads,"sqlite_integrity":con.execute("PRAGMA quick_check").fetchone()[0],
                 "sqlite_shard_verified":True,"raw_coverage":coverage,
-                "adjustment_provenance_verified":False,"signal_eligible":0}
+                "adjustment_provenance_verified":False,
+                "signal_eligible":sum(r.get("signal_eligible") is True for r in rows),
+                "raw_intake":m.get("metadata",{}).get("raw_intake"),
+                "source_mode":m.get("metadata",{}).get("mode"),
+                "raw_watermark":m["watermark"]}
 
+
+LANE_REQUIREMENTS = {
+    "tw1d": ("official_receipts", "expected_watermark", "adjusted_history", "eligible_coverage", "sqlite_snapshot_parity"),
+    "tw1h": ("authorized_live_source", "expected_watermark", "contiguous_history_coverage", "sqlite_snapshot_parity"),
+    "us": ("authorized_live_source", "expected_daily_watermark", "expected_hourly_watermark", "adjusted_history", "eligible_coverage", "sqlite_snapshot_parity"),
+}
+RELEASE_REQUIREMENTS=("independent_publication","rollback","mobile_visual","ag_conflict_clear")
+
+def evaluate_release(lanes, release_checks):
+    """Pure decision from verified checks; unknown, missing or non-bool evidence fails.
+    The caller's verifier must establish each fact. It is not a deployment command.
+    """
+    lane_results={}
+    for lane,keys in LANE_REQUIREMENTS.items():
+        missing=[k for k in keys if lanes.get(lane,{}).get(k) is not True]
+        lane_results[lane]={"decision":"PASS" if not missing else "BLOCKED","missing_checks":missing}
+    missing=[k for k in RELEASE_REQUIREMENTS if release_checks.get(k) is not True]
+    go=all(r["decision"]=="PASS" for r in lane_results.values()) and not missing
+    return {"decision":"GO" if go else "NO_GO","lanes":lane_results,"release_missing_checks":missing}
+
+
+def snapshot_gate(report):
+    """This audit reads archived snapshots only. New live source and visual
+    evidence must be established by their actual adapters/verifiers before GO.
+    """
+    c=report.get("candidate",{})
+    tw=report.get("markets",{}).get("tw",{})
+    raw_count=c.get("raw_coverage",{}).get("220",0)
+    denom=tw.get("latest_symbols",0)
+    lanes={
+        "tw1d":{
+            "official_receipts":c.get("raw_intake")=="PASS" and c.get("sqlite_shard_verified") is True,
+            "expected_watermark":bool(c.get("raw_watermark")) and c.get("raw_watermark")==tw.get("expected_daily_date"),
+            "adjusted_history":c.get("adjustment_provenance_verified") is True,
+            "eligible_coverage":bool(denom) and c.get("signal_eligible",0)>=.85*denom and raw_count>=.85*denom,
+            "sqlite_snapshot_parity":c.get("sqlite_shard_verified") is True and c.get("sqlite_integrity")=="ok",
+        },
+        # Archived shard freshness is diagnostic evidence, not an authorized live
+        # source. No implicit trust in a manifest status or a stale lane head.
+        "tw1h":{}, "us":{},
+    }
+    return evaluate_release(lanes,{})
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
@@ -117,8 +168,7 @@ def main(argv=None):
     a=p.parse_args(argv)
     now=datetime.fromisoformat(a.as_of)
     n.require(now.tzinfo is not None,"timezone_required")
-    report={"as_of":now.isoformat(),"markets":{},"decision":"NO_GO","read_only":True,
-            "reason":"This is snapshot evidence only; no authorized live TW1H/US pipeline run or verified adjusted history."}
+    report={"as_of":now.isoformat(),"markets":{},"read_only":True}
     for market in ("tw","us"):
         try:
             report["markets"][market]=audit_market(a.data,market,now)
@@ -128,9 +178,10 @@ def main(argv=None):
         report["candidate"]=audit_candidate(a.candidate_db,a.candidate_snapshot)
     except Exception as e:
         report["candidate"]={"error":str(e)}
+    report.update(snapshot_gate(report))
     a.output.write_bytes(n.canonical(report))
     print(json.dumps(report,indent=2,ensure_ascii=False))
-    return 2
+    return 0 if report["decision"]=="GO" else 2
 
 if __name__=="__main__":
     raise SystemExit(main())

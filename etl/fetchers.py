@@ -21,6 +21,7 @@ import math
 import re
 import ssl
 import time
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +39,10 @@ UA_POOL = [
 ]
 
 YAHOO_HOSTS = ["query2.finance.yahoo.com", "query1.finance.yahoo.com"]
+# Process-wide circuit: stop upon provider rate-limit/access denial. No other
+# host, retry pass, or subsequent daily/hourly batch in the same run.
+_YAHOO_ACCESS_STOP = threading.Event()
+_YAHOO_DENIED_CODES = (403, 429, 451)
 
 
 def http_get_bytes(url: str, timeout: int = 12, retries: int = 4, extra_headers: dict[str, str] | None = None) -> bytes:
@@ -155,10 +160,14 @@ def fetch_yahoo_chart(
     host_idx: int = 0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch OHLCV bars from Yahoo Finance v8 Chart endpoint with dual-host failover."""
+    if _YAHOO_ACCESS_STOP.is_set():
+        raise RuntimeError("YAHOO_ACCESS_STOPPED")
     enc = urllib.parse.quote(symbol, safe="")
     raw: bytes | None = None
     last_err: Exception | None = None
     for attempt in range(retries):
+        if _YAHOO_ACCESS_STOP.is_set():
+            raise RuntimeError("YAHOO_ACCESS_STOPPED")
         host = YAHOO_HOSTS[(host_idx + attempt) % len(YAHOO_HOSTS)]
         url = (
             f"https://{host}/v8/finance/chart/{enc}"
@@ -174,10 +183,12 @@ def fetch_yahoo_chart(
             break
         except Exception as exc:
             last_err = exc
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in _YAHOO_DENIED_CODES:
+                _YAHOO_ACCESS_STOP.set()
+                raise
             if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
                 raise
-            is_429 = isinstance(exc, urllib.error.HTTPError) and exc.code == 429
-            time.sleep((1.5 * (2 ** attempt)) if is_429 else 0.5)
+            time.sleep(0.5)
     if raw is None:
         assert last_err is not None
         raise last_err
@@ -198,14 +209,14 @@ def fetch_yahoo_batch(
     Features:
     - One persistent TCP+TLS socket per worker thread (zero repeated DNS lookups)
     - Global thread-safe pacing (~18 req/s) staying below Yahoo's burst 429 ceiling
-    - Shared 429 cooldown so all workers pause gracefully instead of spiraling
+    - Stop all new requests on HTTP 403/429/451 for the remainder of this process
     - Optional max_seconds budget (stops fetching lower-priority tail cleanly)
     - Live progress reporting every 200 symbols
     """
     if not symbols:
         return {}, {}
-
-    import threading
+    if _YAHOO_ACCESS_STOP.is_set():
+        return {}, {s: "YAHOO_ACCESS_STOPPED" for s in symbols}
 
     results: dict[str, list[dict[str, Any]]] = {}
     errors: dict[str, str] = {}
@@ -220,6 +231,8 @@ def fetch_yahoo_batch(
 
     def _acquire_slot(min_gap: float) -> bool:
         while True:
+            if _YAHOO_ACCESS_STOP.is_set():
+                return False
             if deadline is not None and time.monotonic() >= deadline:
                 with pace_lock:
                     state["timed_out"] = True
@@ -232,12 +245,6 @@ def fetch_yahoo_batch(
                     return True
                 sleep_for = wait_until - now
             time.sleep(min(sleep_for, 1.0))
-
-    def _trigger_cooldown(sec: float) -> None:
-        with pace_lock:
-            target = time.monotonic() + sec
-            if target > state["cooldown_until"]:
-                state["cooldown_until"] = target
 
     def _mark_done(is_ok: bool) -> None:
         with pace_lock:
@@ -282,6 +289,9 @@ def fetch_yahoo_batch(
                     if not _acquire_slot(gap):
                         aborted = True
                         break
+                    if _YAHOO_ACCESS_STOP.is_set():
+                        aborted = True
+                        break
                     try:
                         conn.request(
                             "GET",
@@ -305,16 +315,10 @@ def fetch_yahoo_batch(
                         if resp.status in (400, 404):
                             last_msg = f"HTTP_{resp.status}"
                             break
-                        if resp.status == 429:
-                            last_msg = "HTTP_429"
-                            host_idx = (host_idx + 1) % len(YAHOO_HOSTS)
-                            try:
-                                conn.close()
-                            except Exception:
-                                pass
-                            _trigger_cooldown(4.0 * (attempt + 1))
-                            conn = _connect(host_idx)
-                            continue
+                        if resp.status in _YAHOO_DENIED_CODES:
+                            last_msg = f"HTTP_{resp.status}"
+                            _YAHOO_ACCESS_STOP.set()
+                            break
                         last_msg = f"HTTP_{resp.status}"
                         time.sleep(0.5 * (attempt + 1))
                     except Exception as exc:
@@ -354,7 +358,7 @@ def fetch_yahoo_batch(
 
     # Polite single-pass retry for transient non-404 errors (skip if time budget exceeded)
     retry_syms = [s for s, msg in errors.items() if msg not in ("HTTP_404", "HTTP_400", "empty_series")]
-    if retry_syms and (deadline is None or time.monotonic() + 10.0 < deadline):
+    if retry_syms and not _YAHOO_ACCESS_STOP.is_set() and (deadline is None or time.monotonic() + 10.0 < deadline):
         print(f"    ... Retrying {len(retry_syms)} transient failures gently...", flush=True)
         time.sleep(3.0)
         r_res, r_err = _run_worker(0, retry_syms, max(pace_sec, 0.14), False)
@@ -364,6 +368,8 @@ def fetch_yahoo_batch(
         for s, msg in r_err.items():
             errors[s] = msg
 
+    if _YAHOO_ACCESS_STOP.is_set():
+        errors.update({sym:"YAHOO_ACCESS_STOPPED" for sym in symbols if sym not in results and sym not in errors})
     return results, errors
 
 
