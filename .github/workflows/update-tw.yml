@@ -1,4 +1,4 @@
-name: Update Taiwan Market (Autonomous Post-Close V2.0)
+name: Update Taiwan Market (Autonomous Post-Close V2.3.2)
 
 on:
   schedule:
@@ -9,6 +9,10 @@ on:
     inputs:
       force_full:
         description: "Force full 2y history refresh"
+        type: boolean
+        default: false
+      intraday_1h:
+        description: "Fast intraday 1H closed-bar refresh + P1 scan only"
         type: boolean
         default: false
       max_1h_seconds:
@@ -44,49 +48,68 @@ jobs:
       - name: Restore existing site/data from data-live branch
         run: bash scripts/publish_data_live.sh restore
 
-      - name: Restore incremental SQLite cache
+      - name: Restore shared Equities SQLite cache & rotating backups
         uses: actions/cache@v4
         with:
-          path: data/market_radar.sqlite3
-          key: market-radar-sqlite-v2-tw-${{ github.run_id }}
+          path: |
+            data/market_radar.sqlite3
+            data/market_radar.sqlite3.bak
+            data/market_radar.sqlite3.bak.1
+            data/market_radar.sqlite3.bak.2
+          key: market-radar-sqlite-v2-equities-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            market-radar-sqlite-v2-tw-
+            market-radar-sqlite-v2-equities-
             market-radar-sqlite-v2-
 
-      - name: Run autonomous Taiwan + Global ETL V2.0 (Zero LLM)
+      - name: Run autonomous Taiwan + Global ETL + Zero-LLM P1 Structure Scan
         run: |
-          FLAGS="--respect-schedule"
+          FLAGS="--respect-schedule --run-p1"
           BUDGET="120"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            FLAGS=""
+            FLAGS="--run-p1"
             BUDGET="${{ inputs.max_1h_seconds }}"
+            if [ "${{ inputs.intraday_1h }}" = "true" ]; then
+              python3 -u -m etl.run_pipeline --market tw --intraday-1h --max-1h-seconds "$BUDGET" --run-p1
+              exit 0
+            fi
             if [ "${{ inputs.force_full }}" = "true" ]; then
-              FLAGS="--force-full"
+              FLAGS="$FLAGS --force-full"
             fi
           fi
           python3 -u -m etl.run_pipeline --market tw --backfill-days 60 --max-1h-seconds "$BUDGET" $FLAGS
           python3 -u -m etl.run_pipeline --market global
 
+      - name: Verify data integrity before publish (unified manifest + TW snapshot parity)
+        run: |
+          python3 -m etl.verify_update_chain --market tw --publish-gate --output tw_publish_gate_report.json
+
+      - name: Generate SQLite backup SHA-256 checksum manifest
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          from etl.config import DB_PATH
+          from etl.db import write_sqlite_backup_checksum_manifest
+          write_sqlite_backup_checksum_manifest(DB_PATH, Path("data/market_radar_sqlite_checksums.json"))
+          EOF
+
+      - name: Upload durable SQLite backup verification artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: equities-sqlite-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          path: |
+            data/market_radar_sqlite_checksums.json
+            data/market_radar.sqlite3.bak
+            tw_publish_gate_report.json
+
       - name: Publish snapshots to orphan data-live branch
         id: publish
         run: |
           AS_OF=$(python3 -c 'import json; print(json.load(open("site/data/manifest.json"))["markets"]["tw"]["as_of_date"])')
-          bash scripts/publish_data_live.sh publish "data(tw): autonomous snapshot ${AS_OF}"
+          bash scripts/publish_data_live.sh publish "data(tw+global): autonomous snapshot ${AS_OF}" tw,global
           echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Verify data integrity
-        run: |
-          python3 - <<'EOF'
-          import json, sys
-          m = json.load(open("site/data/manifest.json", encoding="utf-8"))
-          tw = m.get("markets", {}).get("tw", {})
-          print("TW Integrity:", json.dumps(tw, ensure_ascii=False, indent=2))
-          if tw.get("integrity_status") == "FAIL":
-              sys.exit(1)
-          EOF
-
 
   deploy-pages:
     needs: update-tw
-    if: always() && needs.update-tw.outputs.changed == 'true'
+    if: needs.update-tw.outputs.changed == 'true'
     uses: ./.github/workflows/deploy-pages.yml

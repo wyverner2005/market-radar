@@ -424,6 +424,8 @@ def fetch_usdt_perpetual_universe(client: BinanceFapiClient) -> tuple[list[dict[
             }
         )
 
+    if len({s["symbol"] for s in perps}) != len(perps):
+        raise BinanceFapiError("Duplicate official contract symbol",error_type=ERROR_SCHEMA_VALIDATION,endpoint="/fapi/v1/exchangeInfo",http_status=200)
     if len(perps) < 100:
         raise BinanceFapiError(
             f"Binance FAPI /fapi/v1/exchangeInfo returned abnormally low USDT perpetual count ({len(perps)} < 100).",
@@ -528,6 +530,17 @@ def _parse_closed_klines(raw_rows: list[list[Any]], now_utc_ms: int) -> list[dic
     return bars
 
 
+INTERVAL_MS: dict[str, int] = {
+    "1m": 60_000,
+    "5m": 300_000,
+    "15m": 900_000,
+    "30m": 1_800_000,
+    "1h": 3_600_000,
+    "4h": 14_400_000,
+    "1d": 86_400_000,
+}
+
+
 def fetch_klines_incremental_batch(
     client: BinanceFapiClient,
     symbols: list[str],
@@ -537,16 +550,23 @@ def fetch_klines_incremental_batch(
     inc_limit: int = 24,
     max_workers: int = 10,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
-    """Fetch closed klines incrementally across all USDT perpetuals with concurrency control."""
+    """Fetch closed klines incrementally across all USDT perpetuals with automatic outage catch-up."""
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000) - 2000  # 2s safety buffer
+    step_ms = INTERVAL_MS.get(interval, 14_400_000)
     results: dict[str, list[dict[str, Any]]] = {}
     errors: list[str] = []
 
     def _fetch_one(sym: str) -> tuple[str, list[dict[str, Any]] | None, str | None]:
         params: dict[str, Any] = {"symbol": sym, "interval": interval}
-        if sym in latest_open_ms_map and latest_open_ms_map[sym] > 0:
-            params["startTime"] = latest_open_ms_map[sym]
-            params["limit"] = inc_limit
+        last_ot = latest_open_ms_map.get(sym, 0)
+        if last_ot > 0:
+            missing_bars = max(0, int((now_ms - last_ot) // step_ms)) + 2
+            if missing_bars <= full_limit:
+                params["startTime"] = last_ot
+                params["limit"] = min(max(inc_limit, missing_bars), 500)
+            else:
+                # Cache lag exceeds rolling window (e.g. post-outage recovery): fetch latest full_limit bars directly
+                params["limit"] = full_limit
         else:
             params["limit"] = full_limit
         try:

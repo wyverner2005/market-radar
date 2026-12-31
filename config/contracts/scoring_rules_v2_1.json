@@ -1,0 +1,135 @@
+{
+  "schema_version": "1.0.0",
+  "rules_version": "2.1.0",
+  "effective_date_utc": "2026-12-24T12:15:00Z",
+  "shared_by": ["Gemini (Stage 1 Prescreen)", "GPT (Stage 2 Independent Review Gate)"],
+  "purpose": "統一 Gemini 與 GPT 雙方之 S 級七大必要條件、四類突兀量分型、資料時效閘門（Data Freshness Gate）、族群輪動加權與 Pattern × Sector × R 研究規範，避免兩端各自解釋。",
+  "s_grade_7_mandatory_conditions": [
+    {
+      "id": "1_htf_clear_direction_structure",
+      "name": "大週期方向與結構明確",
+      "rule": "大週期（加密4H／台美股1D）須呈 SMA30>45>60 多頭排列或緊縮糾結已閉合突破，斜率正向，非突破前醞釀、非跳空急拉（單根<=8.5%、跳空<=5.5%）且非過度延伸或破壞。"
+    },
+    {
+      "id": "2_key_level_meaningful",
+      "name": "關鍵價位具有量價或結構意義",
+      "rule": "價格須貼近明確前高轉支撐、盤整上緣或量價平台（突破／回踩型距前高 -0.5%～+6.5%；趨勢延伸型貼近上升 SMA30 並獲前高支撐錨定），排除無回踩之消息面極端爆量脈衝。"
+    },
+    {
+      "id": "3_ltf_preference_gradual_ma",
+      "name": "小週期符合緩步上行、均線一致性或等距擴張偏好",
+      "rule": "小週期（加密30M／台美股1H）須連續維持 SMA30>45>60（近6根至少5根）、三條均線斜率正向且不過陡、均線間距比落在 0.55–1.85（類 LISTA 30M 緩步等距）、均線帶寬 <=4.5%、高低點規律推進且震盪重疊度 chop <=10.0。"
+    },
+    {
+      "id": "4_not_overextended",
+      "name": "價格尚未過度延伸",
+      "rule": "大週期距 SMA30 介於 -0.5%～+6.5%、小週期距 SMA30 介於 -0.8%～+3.5%、5根漲幅 <=15.0%，嚴格排除二、三段末期追高。"
+    },
+    {
+      "id": "5_closed_candle_confirmation",
+      "name": "已具備閉合 K 線的確認條件（依四類突兀量分型判讀）",
+      "rule": "一律僅採已收盤閉合 K 線，不得以固定單一成交量倍數決定 S 級，須依 volume_archetypes 四分型檢核。"
+    },
+    {
+      "id": "6_clear_invalidation_level",
+      "name": "具備明確的結構破壞位置",
+      "rule": "須具清晰可量化之結構停損／失效位（前低、SMA45 或前高下方），且距現價風險距離合理（1.2%–9.0%）。"
+    },
+    {
+      "id": "7_pattern_ref_logic_aligned",
+      "name": "與 Pattern Reference 的偏好邏輯一致",
+      "rule": "零觸發 08_Failure_Patterns（FAIL_01–FAIL_04），且量價邏輯與 Pattern Reference 偏好一致；嚴禁因歷史案例高 R 值直接提升評級。"
+    }
+  ],
+  "volume_archetypes": {
+    "BREAKOUT": {
+      "name_zh": "突破型",
+      "rule": "重視關鍵位置、相對量能異常（嚴格突兀量三原則或大週期量比>=1.8x／小週期>=2.0x）及收盤強勢站穩（收在K棒上半部）。"
+    },
+    "RETEST": {
+      "name_zh": "回踩型",
+      "rule": "允許縮量回踩（不強制要求再次爆量，末根量比<=1.6x 亦合格），重視閉合K線守穩前高轉支撐並出現收針或小週期轉強確認。"
+    },
+    "RECLAIM": {
+      "name_zh": "收復型",
+      "rule": "重視突兀量或異常放量後，價格是否以閉合K線迅速收復關鍵價位／SMA30（收盤位>=55%）。"
+    },
+    "TREND_EXTENSION": {
+      "name_zh": "趨勢延伸型",
+      "rule": "重視均線等距一致性（間距比 0.60–1.70）及延伸品質（大週期<=5.5%、小週期<=2.5%），避免高檔爆量追高（排斥末根 >3.5x 過熱量）。"
+    }
+  },
+  "grading_and_gate_policy": {
+    "S": "通過 7/7 必要條件且零 Failure Pattern；經 GPT 獨立核准後進入 04_AI_Selection 並觸發通知。",
+    "A": "通過 5–6/7 條件（含大週期明確與未過度延伸）；經 GPT 獨立核准後可進入 04_AI_Selection，一般 A 級不發高優先通知。",
+    "B": "通過 3–4/7 條件（結構初期）；僅留於 03_GPT_Review 複查紀錄，不進入 04_AI_Selection。",
+    "Reject": "觸發 Failure Pattern、過度延伸、結構破壞或 <3/7 條件；不進入候選。",
+    "gpt_approval_gate": "Gemini 評級僅為預篩結果，一律 review_status='PENDING_GPT_REVIEW'，絕不自行標記 APPROVED_BY_GPT。"
+  },
+  "data_freshness_gate": {
+    "checks": [
+      "http_availability",
+      "symbol_and_exchange_match",
+      "latest_closed_bar_timestamp",
+      "dual_timeframe_watermark_consistency",
+      "market_session_and_holiday_alignment",
+      "synthetic_and_opening_zero_vol_bar_exclusion",
+      "fallback_source_availability_and_error_logging"
+    ],
+    "yahoo_tw_special_checks": [
+      "排除盤中／收盤合成零量尾棒（vol=0 且 OHLC 相同）",
+      "排除開盤零量異常紀錄",
+      "檢核 Yahoo 日線收盤價與 1H 最後一根已收盤棒收盤價一致性（容許誤差 <=0.5%）"
+    ],
+    "recheck_exemption_for_pending_events": {
+      "rule": "同一 event_id 若前次 GPT 狀態為 PENDING_RAW_CANDLES 或 PENDING_CONFIRMATION，且本輪取得更新鮮之行情證據或備援補齊，允許補查重試（不得一律被 IDENTICAL_EVENT_ID 去重規則阻擋）。",
+      "never_resurrect_processed_or_deleted": true
+    }
+  },
+  "sector_momentum_weighting": {
+    "formula_weights": {
+      "sector_rs_rank": 0.30,
+      "rs_rank_improvement": 0.25,
+      "sector_breadth": 0.25,
+      "turnover_activity": 0.10,
+      "leading_stock_structure": 0.10
+    },
+    "multipliers": {
+      "主流強勢": 1.25,
+      "新興轉強": 1.20,
+      "強勢整理": 1.10,
+      "普通": 1.00,
+      "轉弱": 0.80
+    },
+    "multi_concept_rule": "同時屬於多個概念族群的個股不得重複疊加倍率，取所屬族群中之單一最高倍率。",
+    "priority_allocation_per_market_max_15": {
+      "mainstream_and_strong_consolidation": 8,
+      "emerging_strengthening": 4,
+      "non_mainstream_high_pattern_fit": 3,
+      "flexible_no_forced_padding": true
+    },
+    "scope": "僅用於候選排序加權，不得繞過 GPT 最終雙週期結構審核。"
+  },
+  "pattern_sector_r_research_schema": {
+    "dimensions": ["pattern_type", "volume_archetype", "sector_momentum_status", "comparison_mode"],
+    "strict_separation": {
+      "actual_trade_outcome": "僅記錄使用者真實進出場之實戰 R 倍數（來源 05_Feedback）",
+      "historical_hypothetical_outcome": "僅記錄歷史圖庫／回測之假設 R 倍數（來源 Pattern_Reference）"
+    },
+    "statistical_guard": {
+      "never_mix_actual_and_hypothetical": true,
+      "min_sample_size_for_winrate_claim": 30,
+      "note": "樣本不足 30 筆時嚴禁宣稱特定型態或族群可提高勝率。"
+    }
+  },
+  "comparison_modes": [
+    "COMPLETED_IMAGE_COMPARISON (已完成原圖比對)",
+    "TEXT_STRUCTURE_ONLY (僅完成文字與結構比對)",
+    "INSUFFICIENT_DATA_PENDING (資料不足，等待確認)"
+  ],
+  "historical_data_guards": {
+    "PIEVERSE": "key_level_unconfirmed=true；第一關鍵價位禁止作為量化判斷依據。",
+    "CRV_50_53": "association_uncertain=true；保留原始圖文等待人工核對，不自行修正。",
+    "LISTA": "僅採用真實 TradingView 截圖或文字規則，嚴禁生成模擬圖作為歷史成功案例。"
+  }
+}

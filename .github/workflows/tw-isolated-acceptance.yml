@@ -1,0 +1,77 @@
+name: Taiwan Isolated No-Publish Acceptance (Manual Only — No Schedule / No Push)
+
+# Strictly manual-only isolated acceptance workflow (P0-4):
+# - NO `schedule:` trigger
+# - `contents: read` (CANNOT push to `data-live` or `main`)
+# - NO GitHub Pages deployment
+# - Uploads `tw_acceptance_report.json` as an isolated artifact for independent audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_fresh_db_init:
+        description: "Allow explicit fresh empty SQLite bootstrap if no cache exists"
+        type: boolean
+        default: true
+      max_1h_seconds:
+        description: "Max 1H fetch budget (seconds)"
+        type: string
+        default: "120"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tw-isolated-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore shared Equities SQLite cache (read-only isolation check)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/market_radar.sqlite3
+            data/market_radar.sqlite3.bak
+            data/market_radar.sqlite3.bak.1
+            data/market_radar.sqlite3.bak.2
+          key: market-radar-sqlite-v2-equities-isolated-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            market-radar-sqlite-v2-equities-
+            market-radar-sqlite-v2-
+
+      - name: Run isolated TW pipeline (NO PUBLISH)
+        env:
+          MARKET_RADAR_ALLOW_FRESH_DB_INIT: ${{ inputs.allow_fresh_db_init && '1' || '0' }}
+        run: |
+          python3 -u -m etl.run_pipeline --market tw --backfill-days 60 --max-1h-seconds "${{ inputs.max_1h_seconds }}" --run-p1
+
+      - name: Run strict TW pre-publish gate (--publish-gate)
+        run: |
+          python3 -m etl.verify_update_chain --market tw --publish-gate --output tw_publish_gate_report.json
+
+      - name: Run full isolated TW Git/HTTP chain verification
+        run: |
+          python3 -m etl.verify_update_chain --market tw --output tw_acceptance_report.json
+
+      - name: Upload isolated TW acceptance evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tw-isolated-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            tw_publish_gate_report.json
+            tw_acceptance_report.json
+            site/data/manifest.json
+            site/data/latest_tw.json
+            site/data/charts/tw/

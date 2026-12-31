@@ -13,6 +13,7 @@ Features:
 from __future__ import annotations
 
 import csv
+import hashlib
 import http.client
 import io
 import json
@@ -26,6 +27,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 
 from .config import TW_INDUSTRY_CODE_MAP
@@ -64,14 +66,14 @@ def http_get_bytes(url: str, timeout: int = 12, retries: int = 4, extra_headers:
 
 
 def _roc_to_iso(roc_str: str) -> str:
-    """Convert ROC date string like '1151222' or '115/12/22' to '2026-12-22'."""
-    digits = "".join(ch for ch in str(roc_str) if ch.isdigit())
+    """Convert ROC date string like '1151222' or '115/12/22' to '2026-12-22'. Returns '' if invalid."""
+    digits = "".join(ch for ch in str(roc_str or "") if ch.isdigit())
     if len(digits) == 8 and digits.startswith("20"):
         return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
     if len(digits) == 7:
         y = int(digits[:3]) + 1911
         return f"{y:04d}-{digits[3:5]}-{digits[5:7]}"
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return ""
 
 
 def _to_float(val: Any) -> float | None:
@@ -379,103 +381,793 @@ def _is_tw_common_stock(code: str) -> bool:
     return len(code) == 4 and code.isdigit() and not code.startswith("00") and not code.startswith("91")
 
 
-def fetch_tw_official_universe() -> dict[str, Any]:
-    """Fetch official TWSE + TPEx company sector/shares maps, daily quotes, and TWSE T86 flows."""
+def _http_get_with_evidence(
+    url: str,
+    *,
+    timeout: int = 12,
+    retries: int = 4,
+    extra_headers: dict[str, str] | None = None,
+) -> tuple[bytes | None, dict[str, Any]]:
+    """Fetch bytes via http_get_bytes and capture audit evidence (HTTP status, UTC timestamp, SHA256)."""
+    fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        raw = http_get_bytes(url, timeout=timeout, retries=retries, extra_headers=extra_headers)
+        return raw, {
+            "url": url,
+            "http_status": 200,
+            "fetched_at_utc": fetched_at,
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "error": None,
+        }
+    except urllib.error.HTTPError as exc:
+        return None, {
+            "url": url,
+            "http_status": int(exc.code),
+            "fetched_at_utc": fetched_at,
+            "bytes": 0,
+            "sha256": None,
+            "error": str(exc),
+        }
+    except Exception as exc:
+        return None, {
+            "url": url,
+            "http_status": None,
+            "fetched_at_utc": fetched_at,
+            "bytes": 0,
+            "sha256": None,
+            "error": str(exc),
+        }
+
+
+def _parse_twse_stock_day_all(
+    raw_bytes: bytes,
+    *,
+    sector_map: dict[str, str],
+    shares_map: dict[str, float],
+    listing_map: dict[str, str],
+) -> dict[str, Any]:
+    """Parse TWSE OpenAPI STOCK_DAY_ALL JSON bytes with full row/common/unquoted accounting."""
+    twse_day = json.loads(raw_bytes.decode("utf-8"))
+    if not isinstance(twse_day, list):
+        raise ValueError("twse_stock_day_all: non-list payload")
+    rows_out: list[dict[str, Any]] = []
+    seen_common: set[str] = set()
+    valid_codes: set[str] = set()
+    no_quote_or_suspended: list[str] = []
+    dates_seen: set[str] = set()
+    for row in twse_day:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("Code", "")).strip()
+        if not _is_tw_common_stock(code):
+            continue
+        if code in seen_common:
+            continue
+        seen_common.add(code)
+        d_iso = _roc_to_iso(row.get("Date", ""))
+        if d_iso:
+            dates_seen.add(d_iso)
+        close = _to_float(row.get("ClosingPrice"))
+        if not close or close <= 0 or not d_iso:
+            no_quote_or_suspended.append(code)
+            continue
+        valid_codes.add(code)
+        chg = _to_float(row.get("Change")) or 0.0
+        prev = close - chg
+        chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
+        vol = _to_float(row.get("TradeVolume")) or 0.0
+        val = _to_float(row.get("TradeValue")) or (close * vol)
+        mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
+        rows_out.append(
+            {
+                "trade_date": d_iso,
+                "code": code,
+                "name": str(row.get("Name", "")).strip(),
+                "board": "TWSE",
+                "sector": sector_map.get(code, "其他"),
+                "close": close,
+                "change": chg,
+                "change_pct": chg_pct,
+                "volume": vol,
+                "trade_value": val,
+                "market_cap": mcap,
+                "listing_date": listing_map.get(code, ""),
+            }
+        )
+    return {
+        "rows": rows_out,
+        "dates_seen": sorted(dates_seen),
+        "trade_date": sorted(dates_seen)[-1] if len(dates_seen) == 1 else (sorted(dates_seen)[-1] if dates_seen else None),
+        "raw_rows": len(twse_day),
+        "common_code_rows": len(seen_common),
+        "common_codes": seen_common,
+        "valid_codes": valid_codes,
+        "valid_parsed_rows": len(rows_out),
+        "no_quote_or_suspended_codes": sorted(no_quote_or_suspended),
+    }
+
+
+def _parse_twse_rwd_mi_index(
+    raw_bytes: bytes,
+    *,
+    sector_map: dict[str, str],
+    shares_map: dict[str, float],
+    listing_map: dict[str, str],
+) -> dict[str, Any]:
+    """Parse TWSE RWD MI_INDEX (ALLBUT0999) JSON bytes with full row/common/unquoted accounting."""
+    mi_raw = json.loads(raw_bytes.decode("utf-8"))
+    if not isinstance(mi_raw, dict) or mi_raw.get("stat") != "OK":
+        raise ValueError(f"twse_rwd_mi_index: invalid stat={mi_raw.get('stat') if isinstance(mi_raw, dict) else type(mi_raw).__name__}")
+    mi_date = _roc_to_iso(str(mi_raw.get("date", "")))
+    if not mi_date:
+        raise ValueError("twse_rwd_mi_index: missing/invalid date")
+    stock_table = None
+    for tbl in mi_raw.get("tables") or []:
+        t_rows = tbl.get("data") or []
+        t_fields = tbl.get("fields") or []
+        if len(t_rows) >= 500 and any("證券代號" in str(f) for f in t_fields):
+            stock_table = tbl
+            break
+    if stock_table is None:
+        raise ValueError("twse_rwd_mi_index: missing stock quote table")
+
+    raw_data = stock_table.get("data") or []
+    rows_out: list[dict[str, Any]] = []
+    seen_common: set[str] = set()
+    valid_codes: set[str] = set()
+    no_quote_or_suspended: list[str] = []
+    for r in raw_data:
+        if not isinstance(r, list) or len(r) < 11:
+            continue
+        code = str(r[0]).strip()
+        if not _is_tw_common_stock(code) or code in seen_common:
+            continue
+        seen_common.add(code)
+        close = _to_float(r[8])
+        if not close or close <= 0:
+            no_quote_or_suspended.append(code)
+            continue
+        valid_codes.add(code)
+        sign_raw = str(r[9] or "")
+        diff_val = _to_float(r[10]) or 0.0
+        chg = -abs(diff_val) if "-" in sign_raw else abs(diff_val) if "+" in sign_raw else 0.0
+        prev = close - chg
+        chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
+        vol = _to_float(r[2]) or 0.0
+        val = _to_float(r[4]) or (close * vol)
+        mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
+        rows_out.append(
+            {
+                "trade_date": mi_date,
+                "code": code,
+                "name": str(r[1]).strip(),
+                "board": "TWSE",
+                "sector": sector_map.get(code, "其他"),
+                "close": close,
+                "change": chg,
+                "change_pct": chg_pct,
+                "volume": vol,
+                "trade_value": val,
+                "market_cap": mcap,
+                "listing_date": listing_map.get(code, ""),
+            }
+        )
+    return {
+        "rows": rows_out,
+        "dates_seen": [mi_date],
+        "trade_date": mi_date,
+        "raw_rows": len(raw_data),
+        "common_code_rows": len(seen_common),
+        "common_codes": seen_common,
+        "valid_codes": valid_codes,
+        "valid_parsed_rows": len(rows_out),
+        "no_quote_or_suspended_codes": sorted(no_quote_or_suspended),
+    }
+
+
+def _parse_tpex_quotes_payload(
+    raw_bytes: bytes,
+    *,
+    sector_map: dict[str, str],
+    shares_map: dict[str, float],
+    listing_map: dict[str, str],
+    exclude_codes: set[str] | None = None,
+) -> dict[str, Any]:
+    """Parse TPEx mainboard_daily_close_quotes or mainboard_quotes JSON bytes with full accounting."""
+    tpex_day = json.loads(raw_bytes.decode("utf-8"))
+    if not isinstance(tpex_day, list):
+        raise ValueError("tpex_quotes: non-list payload")
+    excluded = exclude_codes or set()
+    rows_out: list[dict[str, Any]] = []
+    seen_common: set[str] = set()
+    valid_codes: set[str] = set()
+    no_quote_or_suspended: list[str] = []
+    dates_seen: set[str] = set()
+    for row in tpex_day:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("SecuritiesCompanyCode", "")).strip()
+        if not _is_tw_common_stock(code) or code in excluded or code in seen_common:
+            continue
+        seen_common.add(code)
+        d_iso = _roc_to_iso(row.get("Date", ""))
+        if d_iso:
+            dates_seen.add(d_iso)
+        close = _to_float(row.get("Close"))
+        if not close or close <= 0 or not d_iso:
+            no_quote_or_suspended.append(code)
+            continue
+        valid_codes.add(code)
+        chg = _to_float(row.get("Change")) or 0.0
+        prev = close - chg
+        chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
+        vol = _to_float(row.get("TradingShares")) or 0.0
+        val = _to_float(row.get("TransactionAmount")) or (close * vol)
+        mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
+        rows_out.append(
+            {
+                "trade_date": d_iso,
+                "code": code,
+                "name": str(row.get("CompanyName", "")).strip(),
+                "board": "TPEX",
+                "sector": sector_map.get(code, "其他"),
+                "close": close,
+                "change": chg,
+                "change_pct": chg_pct,
+                "volume": vol,
+                "trade_value": val,
+                "market_cap": mcap,
+                "listing_date": listing_map.get(code, ""),
+            }
+        )
+    return {
+        "rows": rows_out,
+        "dates_seen": sorted(dates_seen),
+        "trade_date": sorted(dates_seen)[-1] if len(dates_seen) == 1 else (sorted(dates_seen)[-1] if dates_seen else None),
+        "raw_rows": len(tpex_day),
+        "common_code_rows": len(seen_common),
+        "common_codes": seen_common,
+        "valid_codes": valid_codes,
+        "valid_parsed_rows": len(rows_out),
+        "no_quote_or_suspended_codes": sorted(no_quote_or_suspended),
+    }
+
+
+def _build_board_completeness(
+    board: str,
+    *,
+    company_common_codes: set[str],
+    parsed_quote_result: dict[str, Any] | None,
+    listing_map: dict[str, str],
+    expected_tw_date: str,
+    company_master_trusted: bool = True,
+    company_master_meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Classify board official universe vs valid quotes without shrinking denominator to valid count.
+
+    P0-C guarantee: When `company_master_trusted` is False (official company master unavailable AND no
+    verified traceable cache exists), NEVER treat currently fetched quote codes as the complete official
+    universe — mark `official_universe_count=None` and `universe_status='UNTRUSTED_OFFICIAL_UNIVERSE_MISSING'`.
+    """
+    quote_common = set(parsed_quote_result["common_codes"]) if parsed_quote_result else set()
+    valid_codes = set(parsed_quote_result["valid_codes"]) if parsed_quote_result else set()
+    no_quote_in_feed = sorted(parsed_quote_result["no_quote_or_suspended_codes"]) if parsed_quote_result else []
+
+    if company_master_trusted:
+        official_union = company_common_codes | quote_common
+        absent_from_feed = sorted(company_common_codes - quote_common)
+        newly_listed_absent = [c for c in absent_from_feed if (listing_map.get(c) or "") >= expected_tw_date]
+        missing_or_delisted_absent = [c for c in absent_from_feed if c not in newly_listed_absent]
+        unlisted_in_company_list = sorted(quote_common - company_common_codes)
+        denom: int | None = len(official_union)
+        valid_n = len(valid_codes)
+        cov_pct: float | None = round(100.0 * valid_n / denom, 2) if denom > 0 else 0.0
+        company_codes_sha256 = hashlib.sha256("\n".join(sorted(company_common_codes)).encode("utf-8")).hexdigest()
+        universe_status = "COMPLETE_VERIFIED"
+    else:
+        absent_from_feed = []
+        newly_listed_absent = []
+        missing_or_delisted_absent = []
+        unlisted_in_company_list = []
+        denom = None
+        valid_n = len(valid_codes)
+        cov_pct = None
+        company_codes_sha256 = None
+        universe_status = "UNTRUSTED_OFFICIAL_UNIVERSE_MISSING"
+
+    meta = dict(company_master_meta or {})
+    return {
+        "board": board,
+        "official_master_trusted": bool(company_master_trusted),
+        "official_master_source": meta.get("source") or ("live_official" if company_master_trusted else "unavailable"),
+        "official_master_meta": meta,
+        "universe_status": universe_status,
+        "official_company_common_count": len(company_common_codes),
+        "official_company_codes_sha256": company_codes_sha256,
+        "quote_raw_rows": int(parsed_quote_result["raw_rows"]) if parsed_quote_result else 0,
+        "quote_common_code_rows": len(quote_common),
+        "quote_only_universe_count": len(quote_common),
+        "official_universe_count": denom,
+        "valid_parsed_rows": valid_n,
+        "board_coverage_pct": cov_pct,
+        "dates_seen": list(parsed_quote_result["dates_seen"]) if parsed_quote_result else [],
+        "classification": {
+            "no_quote_or_suspended_in_feed_count": len(no_quote_in_feed),
+            "absent_from_quote_feed_count": len(absent_from_feed),
+            "newly_listed_without_quote_count": len(newly_listed_absent),
+            "missing_or_delisted_from_feed_count": len(missing_or_delisted_absent),
+            "in_quote_but_not_company_list_count": len(unlisted_in_company_list),
+        },
+        "missing_codes": {
+            "no_quote_or_suspended_in_feed": no_quote_in_feed[:100],
+            "newly_listed_without_quote": newly_listed_absent[:100],
+            "missing_or_delisted_from_feed": missing_or_delisted_absent[:100],
+            "in_quote_but_not_company_list": unlisted_in_company_list[:100],
+        },
+    }
+
+
+def replay_tw_official_probes(probe_dir: Path | str, *, expected_tw_date: str = "2026-12-30") -> dict[str, Any]:
+    """Deterministic offline replay of recorded real official TWSE/TPEx/Yahoo probe payloads.
+
+    Produces a strictly labeled `RECORDED_REAL_DATA_REPLAY` audit report with zero network calls.
+    Never claims full live acceptance when Yahoo daily history / ^TWII / SQLite / shards are missing.
+    """
+    pdir = Path(probe_dir)
+    probe_meta: dict[str, Any] = {}
+    meta_path = pdir / "DOT_PROBE_REPORT.json"
+    if meta_path.exists():
+        probe_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+
+    def _file_info(name: str) -> tuple[bytes | None, dict[str, Any]]:
+        fp = pdir / name
+        if not fp.exists():
+            return None, {"file": name, "exists": False, "bytes": 0, "sha256": None}
+        raw = fp.read_bytes()
+        return raw, {
+            "file": name,
+            "exists": True,
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+
+    results: dict[str, Any] = {}
+    empty_maps: dict[str, Any] = {"sector_map": {}, "shares_map": {}, "listing_map": {}}
+
+    # 1. TWSE OpenAPI STOCK_DAY_ALL (expected to be stale 2026-12-29)
+    raw, info = _file_info("twse_stock_day_all.json")
+    if raw is not None:
+        try:
+            parsed = _parse_twse_stock_day_all(raw, **empty_maps)
+            results["twse_openapi_stock_day_all"] = {
+                **info,
+                "parse_ok": True,
+                "trade_date": parsed["trade_date"],
+                "dates_seen": parsed["dates_seen"],
+                "matches_expected_date": parsed["dates_seen"] == [expected_tw_date],
+                "raw_rows": parsed["raw_rows"],
+                "common_code_rows": parsed["common_code_rows"],
+                "valid_parsed_rows": parsed["valid_parsed_rows"],
+                "no_quote_or_suspended_count": len(parsed["no_quote_or_suspended_codes"]),
+                "status": "FRESH" if parsed["dates_seen"] == [expected_tw_date] else "STALE_REJECTED",
+            }
+        except Exception as exc:
+            results["twse_openapi_stock_day_all"] = {**info, "parse_ok": False, "status": "PARSE_ERROR_REJECTED", "error": str(exc)}
+
+    # 2. TWSE RWD MI_INDEX fallback (expected 2026-12-30, 1406 raw / 1075 parsed)
+    raw, info = _file_info("twse_rwd_20261230.json")
+    twse_rwd_parsed = None
+    if raw is not None:
+        try:
+            twse_rwd_parsed = _parse_twse_rwd_mi_index(raw, **empty_maps)
+            results["twse_rwd_mi_index"] = {
+                **info,
+                "parse_ok": True,
+                "trade_date": twse_rwd_parsed["trade_date"],
+                "dates_seen": twse_rwd_parsed["dates_seen"],
+                "matches_expected_date": twse_rwd_parsed["dates_seen"] == [expected_tw_date],
+                "raw_rows": twse_rwd_parsed["raw_rows"],
+                "common_code_rows": twse_rwd_parsed["common_code_rows"],
+                "valid_parsed_rows": twse_rwd_parsed["valid_parsed_rows"],
+                "no_quote_or_suspended_count": len(twse_rwd_parsed["no_quote_or_suspended_codes"]),
+                "board_coverage_vs_quote_common_pct": round(
+                    100.0 * twse_rwd_parsed["valid_parsed_rows"] / max(1, twse_rwd_parsed["common_code_rows"]), 2
+                ),
+                "status": "FRESH_ACCEPTED" if twse_rwd_parsed["dates_seen"] == [expected_tw_date] else "STALE_REJECTED",
+            }
+        except Exception as exc:
+            results["twse_rwd_mi_index"] = {**info, "parse_ok": False, "status": "PARSE_ERROR_REJECTED", "error": str(exc)}
+
+    # 3. TPEx Primary daily_close_quotes (expected truncated/invalid JSON -> rejected)
+    raw, info = _file_info("tpex_daily_close_quotes.json")
+    if raw is not None:
+        try:
+            parsed = _parse_tpex_quotes_payload(raw, **empty_maps)
+            results["tpex_daily_close_quotes_primary"] = {
+                **info,
+                "parse_ok": True,
+                "trade_date": parsed["trade_date"],
+                "raw_rows": parsed["raw_rows"],
+                "valid_parsed_rows": parsed["valid_parsed_rows"],
+                "status": "FRESH_ACCEPTED" if parsed["dates_seen"] == [expected_tw_date] else "STALE_REJECTED",
+            }
+        except Exception as exc:
+            results["tpex_daily_close_quotes_primary"] = {
+                **info,
+                "parse_ok": False,
+                "status": "INCOMPLETE_JSON_REJECTED",
+                "error": str(exc),
+            }
+
+    # 4. TPEx Fallback mainboard_quotes (expected 2026-12-30, 1028 raw / 864 parsed)
+    raw, info = _file_info("tpex_mainboard_quotes.json")
+    tpex_fb_parsed = None
+    if raw is not None:
+        try:
+            excl = twse_rwd_parsed["valid_codes"] if twse_rwd_parsed else set()
+            tpex_fb_parsed = _parse_tpex_quotes_payload(raw, exclude_codes=excl, **empty_maps)
+            results["tpex_mainboard_quotes_fallback"] = {
+                **info,
+                "parse_ok": True,
+                "trade_date": tpex_fb_parsed["trade_date"],
+                "dates_seen": tpex_fb_parsed["dates_seen"],
+                "matches_expected_date": tpex_fb_parsed["dates_seen"] == [expected_tw_date],
+                "raw_rows": tpex_fb_parsed["raw_rows"],
+                "common_code_rows": tpex_fb_parsed["common_code_rows"],
+                "valid_parsed_rows": tpex_fb_parsed["valid_parsed_rows"],
+                "no_quote_or_suspended_count": len(tpex_fb_parsed["no_quote_or_suspended_codes"]),
+                "board_coverage_vs_quote_common_pct": round(
+                    100.0 * tpex_fb_parsed["valid_parsed_rows"] / max(1, tpex_fb_parsed["common_code_rows"]), 2
+                ),
+                "status": "FRESH_ACCEPTED" if tpex_fb_parsed["dates_seen"] == [expected_tw_date] else "STALE_REJECTED",
+            }
+        except Exception as exc:
+            results["tpex_mainboard_quotes_fallback"] = {**info, "parse_ok": False, "status": "PARSE_ERROR_REJECTED", "error": str(exc)}
+
+    # 5. Yahoo Finance recorded probes (429 rate-limited, no bars)
+    for y_file in ("yahoo_2330_tw.json", "yahoo_6488_two.json"):
+        raw, info = _file_info(y_file)
+        if raw is not None:
+            txt = raw.decode("utf-8", errors="replace").strip()
+            try:
+                bars, _ = _parse_yahoo_chart_payload(raw, "1d")
+                results[y_file.replace(".json", "")] = {
+                    **info,
+                    "parse_ok": True,
+                    "bars_count": len(bars),
+                    "status": "OK" if bars else "EMPTY_REJECTED",
+                }
+            except Exception as exc:
+                results[y_file.replace(".json", "")] = {
+                    **info,
+                    "parse_ok": False,
+                    "bars_count": 0,
+                    "raw_excerpt": txt[:80],
+                    "status": "RATE_LIMITED_OR_INVALID_REJECTED",
+                    "error": str(exc),
+                }
+
+    twse_valid_n = twse_rwd_parsed["valid_parsed_rows"] if twse_rwd_parsed else 0
+    tpex_valid_n = tpex_fb_parsed["valid_parsed_rows"] if tpex_fb_parsed else 0
+    twse_common_n = twse_rwd_parsed["common_code_rows"] if twse_rwd_parsed else 0
+    tpex_common_n = tpex_fb_parsed["common_code_rows"] if tpex_fb_parsed else 0
+    dual_board_exact = bool(
+        twse_rwd_parsed
+        and tpex_fb_parsed
+        and twse_rwd_parsed["dates_seen"] == [expected_tw_date]
+        and tpex_fb_parsed["dates_seen"] == [expected_tw_date]
+    )
+
+    return {
+        "evidence_mode": "RECORDED_REAL_DATA_REPLAY",
+        "is_full_live_pipeline_acceptance": False,
+        "expected_tw_date": expected_tw_date,
+        "probe_dir": str(pdir),
+        "probe_report_started_utc": probe_meta.get("started_utc"),
+        "probe_report_finished_utc": probe_meta.get("fallback_finished_utc") or probe_meta.get("finished_utc"),
+        "dual_board_summary": {
+            "twse_raw_rows": twse_rwd_parsed["raw_rows"] if twse_rwd_parsed else 0,
+            "twse_common_code_rows": twse_common_n,
+            "twse_valid_parsed_rows": twse_valid_n,
+            "tpex_raw_rows": tpex_fb_parsed["raw_rows"] if tpex_fb_parsed else 0,
+            "tpex_common_code_rows": tpex_common_n,
+            "tpex_valid_parsed_rows": tpex_valid_n,
+            "combined_common_code_rows": twse_common_n + tpex_common_n,
+            "combined_valid_parsed_rows": twse_valid_n + tpex_valid_n,
+            "combined_coverage_vs_quote_common_pct": round(
+                100.0 * (twse_valid_n + tpex_valid_n) / max(1, twse_common_n + tpex_common_n), 2
+            ),
+            "dual_board_exact_expected_date": dual_board_exact,
+        },
+        "sources": results,
+        "missing_for_live_acceptance": [
+            "Official TWSE/TPEx company master tables (t187ap03_L / mopsfin_t187ap03_O) not in recorded probe bundle",
+            "Yahoo Finance 1D/1H daily history & ^TWII benchmark blocked by HTTP 429 in recorded probe",
+            "SQLite -> latest_tw.json -> 32 chart shards -> manifest.json live end-to-end run not completed for 2026-12-30",
+        ],
+        "live_acceptance_verdict": "NO_GO_INCOMPLETE_LIVE_SOURCES",
+    }
+
+
+def fetch_tw_official_universe(
+    conn: Any | None = None,
+    *,
+    trusted_universe_cache: dict[str, dict[str, Any]] | None = None,
+    cache_max_age_days: int = 14,
+) -> dict[str, Any]:
+    """Fetch official TWSE + TPEx company sector/shares maps, daily quotes, and TWSE T86 flows.
+
+    P0-C guarantees:
+      - Preserves full official universe denominators per board (NEVER shrinks denominator to valid quote count).
+      - Separately tracks TWSE and TPEx company master trustworthiness and missing-symbol classifications.
+      - If live official company master fails/empty/corrupt, falls back ONLY to a verified, date/version/SHA-256
+        traceable official universe cache; if no trusted cache exists, marks the board untrusted and refuses
+        to treat currently fetched quote symbols as the complete official universe.
+    """
+    from .db import (
+        TW_OFFICIAL_UNIVERSE_MIN_COUNT,
+        load_tw_official_universe_cache,
+        save_tw_official_universe_cache,
+    )
+    from .market_calendar import TZ_TAIPEI, expected_latest_closed_bar_utc
+
+    expected_tw_date = expected_latest_closed_bar_utc("tw", "1d").astimezone(TZ_TAIPEI).date().isoformat()
     errors: list[str] = []
+    source_evidence: dict[str, Any] = {}
     sector_map: dict[str, str] = {}
     shares_map: dict[str, float] = {}
     listing_map: dict[str, str] = {}
+    twse_company_codes: set[str] = set()
+    tpex_company_codes: set[str] = set()
+
+    def _resolve_trusted_cache(board: str) -> dict[str, Any] | None:
+        b = board.upper()
+        min_req = TW_OFFICIAL_UNIVERSE_MIN_COUNT.get(b, 500)
+        if trusted_universe_cache and isinstance(trusted_universe_cache.get(b), dict):
+            c = trusted_universe_cache[b]
+            codes_raw = c.get("codes")
+            as_of_d = str(c.get("as_of_date") or "")[:10]
+            sha = str(c.get("payload_sha256") or "")
+            ver = str(c.get("version_tag") or "")
+            if isinstance(codes_raw, (list, set, tuple)) and len(codes_raw) >= min_req and len(sha) == 64 and as_of_d and ver:
+                try:
+                    from datetime import date as _date
+                    age = (_date.fromisoformat(expected_tw_date) - _date.fromisoformat(as_of_d)).days
+                    if 0 <= age <= cache_max_age_days:
+                        return {
+                            "board": b,
+                            "as_of_date": as_of_d,
+                            "source_url": str(c.get("source_url") or ""),
+                            "payload_sha256": sha,
+                            "version_tag": ver,
+                            "company_count": len(set(str(x) for x in codes_raw)),
+                            "codes": set(str(x) for x in codes_raw),
+                            "cached_at_utc": str(c.get("cached_at_utc") or ""),
+                        }
+                except Exception:
+                    pass
+        return load_tw_official_universe_cache(conn, b, expected_date=expected_tw_date, max_age_days=cache_max_age_days)
 
     # 1. Official TWSE & TPEx company sector, issued shares / paid-in capital & listing date
-    try:
-        twse_co = json.loads(
-            http_get_bytes("https://openapi.twse.com.tw/v1/opendata/t187ap03_L").decode("utf-8")
-        )
-        for row in twse_co:
-            code = str(row.get("公司代號", "")).strip()
-            ind_code = str(row.get("產業別", "")).strip().zfill(2)
-            if code:
-                sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
-                iss = _to_float(row.get("已發行普通股數或TDR原股發行股數"))
-                cap = _to_float(row.get("實收資本額"))
-                if iss and iss > 0:
-                    shares_map[code] = iss
-                elif cap and cap > 0:
-                    shares_map[code] = cap / 10.0
-                ld = _parse_tw_listing_date(row.get("上市日期"))
-                if ld:
-                    listing_map[code] = ld
-    except Exception as exc:
-        errors.append(f"twse_companies: {exc}")
-
-    try:
-        tpex_co = json.loads(
-            http_get_bytes("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O").decode("utf-8")
-        )
-        for row in tpex_co:
-            code = str(row.get("SecuritiesCompanyCode", "")).strip()
-            ind_code = str(row.get("SecuritiesIndustryCode", "")).strip().zfill(2)
-            if code:
-                if code not in sector_map:
+    twse_co_url = "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"
+    raw_twse_co, ev_twse_co = _http_get_with_evidence(twse_co_url)
+    source_evidence["twse_companies"] = ev_twse_co
+    twse_master_trusted = False
+    twse_master_meta: dict[str, Any] = {"source": "unavailable", "source_url": twse_co_url}
+    if raw_twse_co is not None:
+        try:
+            twse_co = json.loads(raw_twse_co.decode("utf-8"))
+            if not isinstance(twse_co, list):
+                raise ValueError("twse_companies payload is not a JSON list")
+            for row in twse_co:
+                if not isinstance(row, dict):
+                    continue
+                code = str(row.get("公司代號", "")).strip()
+                ind_code = str(row.get("產業別", "")).strip().zfill(2)
+                if code:
+                    if _is_tw_common_stock(code):
+                        twse_company_codes.add(code)
                     sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
-                if code not in shares_map:
-                    iss = _to_float(row.get("IssueShares"))
-                    cap = _to_float(row.get("Paidin.Capital.NTDollars"))
+                    iss = _to_float(row.get("已發行普通股數或TDR原股發行股數"))
+                    cap = _to_float(row.get("實收資本額"))
                     if iss and iss > 0:
                         shares_map[code] = iss
                     elif cap and cap > 0:
                         shares_map[code] = cap / 10.0
-                if code not in listing_map:
-                    ld = _parse_tw_listing_date(row.get("DateOfListing"))
+                    ld = _parse_tw_listing_date(row.get("上市日期"))
                     if ld:
                         listing_map[code] = ld
-    except Exception as exc:
-        errors.append(f"tpex_companies: {exc}")
+            if len(twse_company_codes) >= TW_OFFICIAL_UNIVERSE_MIN_COUNT["TWSE"]:
+                twse_master_trusted = True
+                twse_master_meta = {
+                    "source": "live_official",
+                    "as_of_date": expected_tw_date,
+                    "source_url": twse_co_url,
+                    "payload_sha256": ev_twse_co.get("sha256"),
+                    "version_tag": f"twse_live_{expected_tw_date}",
+                    "company_count": len(twse_company_codes),
+                    "fetched_at_utc": ev_twse_co.get("fetched_at_utc"),
+                }
+                if conn is not None and ev_twse_co.get("sha256"):
+                    save_tw_official_universe_cache(
+                        conn,
+                        "TWSE",
+                        as_of_date=expected_tw_date,
+                        source_url=twse_co_url,
+                        payload_sha256=str(ev_twse_co["sha256"]),
+                        codes=twse_company_codes,
+                        version_tag=f"twse_live_{expected_tw_date}",
+                    )
+            else:
+                errors.append(
+                    f"twse_companies: insufficient common stocks ({len(twse_company_codes)}<{TW_OFFICIAL_UNIVERSE_MIN_COUNT['TWSE']})"
+                )
+        except Exception as exc:
+            errors.append(f"twse_companies: {exc}")
+            twse_company_codes.clear()
+    elif ev_twse_co.get("error"):
+        errors.append(f"twse_companies: {ev_twse_co['error']}")
 
-    # 2. Official TWSE STOCK_DAY_ALL (exact close, change, volume, actual NTD TradeValue)
+    if not twse_master_trusted:
+        cached_twse_master = _resolve_trusted_cache("TWSE")
+        if cached_twse_master is not None:
+            twse_company_codes = set(cached_twse_master["codes"])
+            twse_master_trusted = True
+            twse_master_meta = {
+                "source": "verified_cache",
+                "as_of_date": cached_twse_master["as_of_date"],
+                "source_url": cached_twse_master["source_url"],
+                "payload_sha256": cached_twse_master["payload_sha256"],
+                "version_tag": cached_twse_master["version_tag"],
+                "company_count": len(twse_company_codes),
+                "cached_at_utc": cached_twse_master["cached_at_utc"],
+            }
+        else:
+            twse_company_codes.clear()
+            twse_master_meta = {
+                "source": "unavailable",
+                "source_url": twse_co_url,
+                "error": ev_twse_co.get("error") or "twse_company_master_empty_or_invalid",
+            }
+
+    tpex_co_url = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
+    raw_tpex_co, ev_tpex_co = _http_get_with_evidence(tpex_co_url)
+    source_evidence["tpex_companies"] = ev_tpex_co
+    tpex_master_trusted = False
+    tpex_master_meta: dict[str, Any] = {"source": "unavailable", "source_url": tpex_co_url}
+    if raw_tpex_co is not None:
+        try:
+            tpex_co = json.loads(raw_tpex_co.decode("utf-8"))
+            if not isinstance(tpex_co, list):
+                raise ValueError("tpex_companies payload is not a JSON list")
+            for row in tpex_co:
+                if not isinstance(row, dict):
+                    continue
+                code = str(row.get("SecuritiesCompanyCode", "")).strip()
+                ind_code = str(row.get("SecuritiesIndustryCode", "")).strip().zfill(2)
+                if code:
+                    if _is_tw_common_stock(code):
+                        tpex_company_codes.add(code)
+                    if code not in sector_map:
+                        sector_map[code] = TW_INDUSTRY_CODE_MAP.get(ind_code, "其他")
+                    if code not in shares_map:
+                        iss = _to_float(row.get("IssueShares"))
+                        cap = _to_float(row.get("Paidin.Capital.NTDollars"))
+                        if iss and iss > 0:
+                            shares_map[code] = iss
+                        elif cap and cap > 0:
+                            shares_map[code] = cap / 10.0
+                    if code not in listing_map:
+                        ld = _parse_tw_listing_date(row.get("DateOfListing"))
+                        if ld:
+                            listing_map[code] = ld
+            if len(tpex_company_codes) >= TW_OFFICIAL_UNIVERSE_MIN_COUNT["TPEX"]:
+                tpex_master_trusted = True
+                tpex_master_meta = {
+                    "source": "live_official",
+                    "as_of_date": expected_tw_date,
+                    "source_url": tpex_co_url,
+                    "payload_sha256": ev_tpex_co.get("sha256"),
+                    "version_tag": f"tpex_live_{expected_tw_date}",
+                    "company_count": len(tpex_company_codes),
+                    "fetched_at_utc": ev_tpex_co.get("fetched_at_utc"),
+                }
+                if conn is not None and ev_tpex_co.get("sha256"):
+                    save_tw_official_universe_cache(
+                        conn,
+                        "TPEX",
+                        as_of_date=expected_tw_date,
+                        source_url=tpex_co_url,
+                        payload_sha256=str(ev_tpex_co["sha256"]),
+                        codes=tpex_company_codes,
+                        version_tag=f"tpex_live_{expected_tw_date}",
+                    )
+            else:
+                errors.append(
+                    f"tpex_companies: insufficient common stocks ({len(tpex_company_codes)}<{TW_OFFICIAL_UNIVERSE_MIN_COUNT['TPEX']})"
+                )
+        except Exception as exc:
+            errors.append(f"tpex_companies: {exc}")
+            tpex_company_codes.clear()
+    elif ev_tpex_co.get("error"):
+        errors.append(f"tpex_companies: {ev_tpex_co['error']}")
+
+    if not tpex_master_trusted:
+        cached_tpex_master = _resolve_trusted_cache("TPEX")
+        if cached_tpex_master is not None:
+            tpex_company_codes = set(cached_tpex_master["codes"])
+            tpex_master_trusted = True
+            tpex_master_meta = {
+                "source": "verified_cache",
+                "as_of_date": cached_tpex_master["as_of_date"],
+                "source_url": cached_tpex_master["source_url"],
+                "payload_sha256": cached_tpex_master["payload_sha256"],
+                "version_tag": cached_tpex_master["version_tag"],
+                "company_count": len(tpex_company_codes),
+                "cached_at_utc": cached_tpex_master["cached_at_utc"],
+            }
+        else:
+            tpex_company_codes.clear()
+            tpex_master_meta = {
+                "source": "unavailable",
+                "source_url": tpex_co_url,
+                "error": ev_tpex_co.get("error") or "tpex_company_master_empty_or_invalid",
+            }
+
+    # 2. Official TWSE daily close (OpenAPI STOCK_DAY_ALL + official RWD MI_INDEX freshness upgrade)
     daily_rows: list[dict[str, Any]] = []
     seen_codes: set[str] = set()
+    twse_parsed: dict[str, Any] | None = None
+    twse_rows_parsed: list[dict[str, Any]] = []
     twse_date: str | None = None
-    try:
-        twse_day = json.loads(
-            http_get_bytes("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL").decode("utf-8")
-        )
-        for row in twse_day:
-            code = str(row.get("Code", "")).strip()
-            if not _is_tw_common_stock(code) or code in seen_codes:
-                continue
-            close = _to_float(row.get("ClosingPrice"))
-            if not close or close <= 0:
-                continue
-            seen_codes.add(code)
-            chg = _to_float(row.get("Change")) or 0.0
-            prev = close - chg
-            chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
-            vol = _to_float(row.get("TradeVolume")) or 0.0
-            val = _to_float(row.get("TradeValue")) or (close * vol)
-            d_iso = _roc_to_iso(row.get("Date", ""))
-            twse_date = twse_date or d_iso
-            mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
-            daily_rows.append(
-                {
-                    "trade_date": d_iso,
-                    "code": code,
-                    "name": str(row.get("Name", "")).strip(),
-                    "board": "TWSE",
-                    "sector": sector_map.get(code, "其他"),
-                    "close": close,
-                    "change": chg,
-                    "change_pct": chg_pct,
-                    "volume": vol,
-                    "trade_value": val,
-                    "market_cap": mcap,
-                    "listing_date": listing_map.get(code, ""),
-                }
-            )
-    except Exception as exc:
-        errors.append(f"twse_stock_day_all: {exc}")
+    twse_source = "none"
 
-    twse_count = sum(1 for r in daily_rows if r.get("board") == "TWSE")
+    raw_twse_day, ev_twse_day = _http_get_with_evidence("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL")
+    source_evidence["twse_openapi_stock_day_all"] = ev_twse_day
+    if raw_twse_day is not None:
+        try:
+            cand = _parse_twse_stock_day_all(
+                raw_twse_day, sector_map=sector_map, shares_map=shares_map, listing_map=listing_map
+            )
+            if cand["rows"]:
+                twse_parsed = cand
+                twse_rows_parsed = cand["rows"]
+                twse_date = cand["trade_date"]
+                twse_source = "openapi_stock_day_all"
+        except Exception as exc:
+            errors.append(f"twse_stock_day_all: {exc}")
+    elif ev_twse_day.get("error"):
+        errors.append(f"twse_stock_day_all: {ev_twse_day['error']}")
+
+    # Official TWSE RWD MI_INDEX fallback/upgrade whenever OpenAPI lags expected session close or returns < 800 stocks
+    if len(twse_rows_parsed) < 800 or (twse_date and twse_date < expected_tw_date):
+        raw_mi, ev_mi = _http_get_with_evidence(
+            "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?type=ALLBUT0999&response=json",
+            timeout=25,
+            retries=3,
+        )
+        source_evidence["twse_rwd_mi_index"] = ev_mi
+        if raw_mi is not None:
+            try:
+                mi_cand = _parse_twse_rwd_mi_index(
+                    raw_mi, sector_map=sector_map, shares_map=shares_map, listing_map=listing_map
+                )
+                mi_date = mi_cand["trade_date"]
+                if len(mi_cand["rows"]) >= 800 and (not twse_date or (mi_date and mi_date > twse_date) or len(twse_rows_parsed) < 800):
+                    twse_parsed = mi_cand
+                    twse_rows_parsed = mi_cand["rows"]
+                    twse_date = mi_date
+                    twse_source = "rwd_mi_index"
+            except Exception as exc:
+                errors.append(f"twse_rwd_mi_index: {exc}")
+        elif ev_mi.get("error"):
+            errors.append(f"twse_rwd_mi_index: {ev_mi['error']}")
+
+    for r in twse_rows_parsed:
+        seen_codes.add(r["code"])
+        daily_rows.append(r)
+    twse_count = len(twse_rows_parsed)
 
     # 3. Official TPEx Daily Close Quotes (primary 5.2MB + lightweight official fallback 354KB)
     tpex_date: str | None = None
@@ -484,58 +1176,35 @@ def fetch_tw_official_universe() -> dict[str, Any]:
         ("daily_close_quotes", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes", 30, 3),
         ("mainboard_quotes_fallback", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes", 20, 3),
     ]
+    tpex_parsed: dict[str, Any] | None = None
     tpex_rows_parsed: list[dict[str, Any]] = []
     for ep_name, ep_url, ep_timeout, ep_retries in tpex_endpoints:
+        raw_tpex, ev_tpex = _http_get_with_evidence(ep_url, timeout=ep_timeout, retries=ep_retries)
+        source_evidence[f"tpex_{ep_name}"] = ev_tpex
+        if raw_tpex is None:
+            if ev_tpex.get("error"):
+                errors.append(f"tpex_{ep_name}: {ev_tpex['error']}")
+            continue
         try:
-            tpex_day = json.loads(
-                http_get_bytes(ep_url, timeout=ep_timeout, retries=ep_retries).decode("utf-8")
+            cand = _parse_tpex_quotes_payload(
+                raw_tpex,
+                sector_map=sector_map,
+                shares_map=shares_map,
+                listing_map=listing_map,
+                exclude_codes=seen_codes,
             )
-            if not isinstance(tpex_day, list):
-                errors.append(f"tpex_{ep_name}: non-list payload")
-                continue
-            cand_rows: list[dict[str, Any]] = []
-            cand_seen: set[str] = set()
-            cand_date: str | None = None
-            for row in tpex_day:
-                if not isinstance(row, dict):
-                    continue
-                code = str(row.get("SecuritiesCompanyCode", "")).strip()
-                if not _is_tw_common_stock(code) or code in seen_codes or code in cand_seen:
-                    continue
-                close = _to_float(row.get("Close"))
-                if not close or close <= 0:
-                    continue
-                cand_seen.add(code)
-                chg = _to_float(row.get("Change")) or 0.0
-                prev = close - chg
-                chg_pct = round(100.0 * chg / prev, 2) if prev > 0 else 0.0
-                vol = _to_float(row.get("TradingShares")) or 0.0
-                val = _to_float(row.get("TransactionAmount")) or (close * vol)
-                d_iso = _roc_to_iso(row.get("Date", ""))
-                cand_date = cand_date or d_iso
-                mcap = round(shares_map[code] * close, 0) if code in shares_map else 0.0
-                cand_rows.append(
-                    {
-                        "trade_date": d_iso,
-                        "code": code,
-                        "name": str(row.get("CompanyName", "")).strip(),
-                        "board": "TPEX",
-                        "sector": sector_map.get(code, "其他"),
-                        "close": close,
-                        "change": chg,
-                        "change_pct": chg_pct,
-                        "volume": vol,
-                        "trade_value": val,
-                        "market_cap": mcap,
-                        "listing_date": listing_map.get(code, ""),
-                    }
-                )
+            cand_rows = cand["rows"]
+            cand_date = cand["trade_date"]
             if len(cand_rows) >= 500:
-                tpex_rows_parsed = cand_rows
-                tpex_date = cand_date
-                tpex_source = ep_name
-                break
-            errors.append(f"tpex_{ep_name}: abnormally low count ({len(cand_rows)})")
+                if not tpex_rows_parsed or (cand_date and tpex_date and cand_date > tpex_date):
+                    tpex_parsed = cand
+                    tpex_rows_parsed = cand_rows
+                    tpex_date = cand_date
+                    tpex_source = ep_name
+                if tpex_date and tpex_date >= expected_tw_date:
+                    break
+            else:
+                errors.append(f"tpex_{ep_name}: abnormally low count ({len(cand_rows)})")
         except Exception as exc:
             errors.append(f"tpex_{ep_name}: {exc}")
 
@@ -547,71 +1216,150 @@ def fetch_tw_official_universe() -> dict[str, Any]:
     # 4. Official TWSE T86 Institutional Net Buy/Sell (三大法人買賣超日報)
     inst_rows: list[dict[str, Any]] = []
     t86_date: str | None = None
-    try:
-        t86 = json.loads(
-            http_get_bytes(
-                "https://www.twse.com.tw/rwd/zh/fund/T86?selectType=ALLBUT0999&response=json"
-            ).decode("utf-8")
-        )
-        if t86.get("stat") == "OK":
-            raw_d = str(t86.get("date", ""))
-            t86_date = _roc_to_iso(raw_d)
-            for r in t86.get("data") or []:
-                code = str(r[0]).strip()
-                if not _is_tw_common_stock(code):
-                    continue
-                foreign_net = _to_float(r[4]) if len(r) > 4 else 0.0
-                trust_net = _to_float(r[10]) if len(r) > 10 else 0.0
-                dealer_net = _to_float(r[11]) if len(r) > 11 else 0.0
-                total_net = _to_float(r[-1]) if len(r) > 11 else 0.0
-                inst_rows.append(
-                    {
-                        "trade_date": t86_date,
-                        "code": code,
-                        "foreign_net": foreign_net or 0.0,
-                        "trust_net": trust_net or 0.0,
-                        "dealer_net": dealer_net or 0.0,
-                        "total_net": total_net or 0.0,
-                    }
-                )
-    except Exception as exc:
-        errors.append(f"twse_t86: {exc}")
+    raw_t86, ev_t86 = _http_get_with_evidence(
+        "https://www.twse.com.tw/rwd/zh/fund/T86?selectType=ALLBUT0999&response=json"
+    )
+    source_evidence["twse_t86"] = ev_t86
+    if raw_t86 is not None:
+        try:
+            t86 = json.loads(raw_t86.decode("utf-8"))
+            if t86.get("stat") == "OK":
+                raw_d = str(t86.get("date", ""))
+                t86_date = _roc_to_iso(raw_d) or None
+                if t86_date:
+                    for r in t86.get("data") or []:
+                        code = str(r[0]).strip()
+                        if not _is_tw_common_stock(code):
+                            continue
+                        foreign_net = _to_float(r[4]) if len(r) > 4 else 0.0
+                        trust_net = _to_float(r[10]) if len(r) > 10 else 0.0
+                        dealer_net = _to_float(r[11]) if len(r) > 11 else 0.0
+                        total_net = _to_float(r[-1]) if len(r) > 11 else 0.0
+                        inst_rows.append(
+                            {
+                                "trade_date": t86_date,
+                                "code": code,
+                                "foreign_net": foreign_net or 0.0,
+                                "trust_net": trust_net or 0.0,
+                                "dealer_net": dealer_net or 0.0,
+                                "total_net": total_net or 0.0,
+                            }
+                        )
+        except Exception as exc:
+            errors.append(f"twse_t86: {exc}")
+    elif ev_t86.get("error"):
+        errors.append(f"twse_t86: {ev_t86['error']}")
 
     # 5. Official TPEx Index History (櫃買指數)
     tpex_idx_bars: list[dict[str, Any]] = []
-    try:
-        idx_raw = json.loads(
-            http_get_bytes("https://www.tpex.org.tw/openapi/v1/tpex_index").decode("utf-8")
-        )
-        for row in idx_raw:
-            d_iso = _roc_to_iso(row.get("Date", ""))
-            c = _to_float(row.get("Close"))
-            if not c:
-                continue
-            tpex_idx_bars.append(
-                {
-                    "trade_date": d_iso,
-                    "open": _to_float(row.get("Open")) or c,
-                    "high": _to_float(row.get("High")) or c,
-                    "low": _to_float(row.get("Low")) or c,
-                    "close": c,
-                    "adj_close": c,
-                    "volume": 0.0,
-                    "turnover": 0.0,
-                }
-            )
-    except Exception as exc:
-        errors.append(f"tpex_index: {exc}")
+    raw_idx, ev_idx = _http_get_with_evidence("https://www.tpex.org.tw/openapi/v1/tpex_index")
+    source_evidence["tpex_index"] = ev_idx
+    if raw_idx is not None:
+        try:
+            idx_raw = json.loads(raw_idx.decode("utf-8"))
+            for row in idx_raw:
+                d_iso = _roc_to_iso(row.get("Date", ""))
+                c = _to_float(row.get("Close"))
+                if not d_iso or not c:
+                    continue
+                tpex_idx_bars.append(
+                    {
+                        "trade_date": d_iso,
+                        "open": _to_float(row.get("Open")) or c,
+                        "high": _to_float(row.get("High")) or c,
+                        "low": _to_float(row.get("Low")) or c,
+                        "close": c,
+                        "adj_close": c,
+                        "volume": 0.0,
+                        "turnover": 0.0,
+                    }
+                )
+        except Exception as exc:
+            errors.append(f"tpex_index: {exc}")
+    elif ev_idx.get("error"):
+        errors.append(f"tpex_index: {ev_idx['error']}")
+
+    # Board-level completeness accounting (NEVER shrink official universe denominator to valid quote count;
+    # NEVER promote quote-only codes to a trusted complete official universe when company master is unavailable!)
+    twse_comp = _build_board_completeness(
+        "TWSE",
+        company_common_codes=twse_company_codes,
+        parsed_quote_result=twse_parsed,
+        listing_map=listing_map,
+        expected_tw_date=expected_tw_date,
+        company_master_trusted=twse_master_trusted,
+        company_master_meta=twse_master_meta,
+    )
+    tpex_comp = _build_board_completeness(
+        "TPEX",
+        company_common_codes=tpex_company_codes - twse_company_codes,
+        parsed_quote_result=tpex_parsed,
+        listing_map=listing_map,
+        expected_tw_date=expected_tw_date,
+        company_master_trusted=tpex_master_trusted,
+        company_master_meta=tpex_master_meta,
+    )
+    official_universe_trusted = bool(twse_comp["official_master_trusted"] and tpex_comp["official_master_trusted"])
+    completeness_gate_reasons: list[str] = []
+    if not twse_comp["official_master_trusted"]:
+        completeness_gate_reasons.append("twse_official_master_untrusted")
+    if not tpex_comp["official_master_trusted"]:
+        completeness_gate_reasons.append("tpex_official_master_untrusted")
+    if twse_comp["valid_parsed_rows"] <= 0:
+        completeness_gate_reasons.append("twse_quotes_empty")
+    if tpex_comp["valid_parsed_rows"] <= 0:
+        completeness_gate_reasons.append("tpex_quotes_empty")
+    if twse_comp["dates_seen"] != [expected_tw_date]:
+        completeness_gate_reasons.append(f"twse_dates_mismatch:{twse_comp['dates_seen']}!={[expected_tw_date]}")
+    if tpex_comp["dates_seen"] != [expected_tw_date]:
+        completeness_gate_reasons.append(f"tpex_dates_mismatch:{tpex_comp['dates_seen']}!={[expected_tw_date]}")
+    if twse_comp["official_master_trusted"] and (twse_comp["board_coverage_pct"] or 0.0) < 85.0:
+        completeness_gate_reasons.append(f"twse_board_coverage_below_85pct:{twse_comp['board_coverage_pct']}")
+    if tpex_comp["official_master_trusted"] and (tpex_comp["board_coverage_pct"] or 0.0) < 85.0:
+        completeness_gate_reasons.append(f"tpex_board_coverage_below_85pct:{tpex_comp['board_coverage_pct']}")
+
+    total_official_universe: int | None = (
+        int(twse_comp["official_universe_count"]) + int(tpex_comp["official_universe_count"])
+        if official_universe_trusted
+        and twse_comp["official_universe_count"] is not None
+        and tpex_comp["official_universe_count"] is not None
+        else None
+    )
+    total_raw_rows = twse_comp["quote_raw_rows"] + tpex_comp["quote_raw_rows"]
+    completeness_gate_passed = len(completeness_gate_reasons) == 0
+    board_completeness = {
+        "expected_tw_date": expected_tw_date,
+        "official_universe_trusted": official_universe_trusted,
+        "twse_official_master_trusted": twse_comp["official_master_trusted"],
+        "tpex_official_master_trusted": tpex_comp["official_master_trusted"],
+        "completeness_gate_passed": completeness_gate_passed,
+        "completeness_gate_reasons": completeness_gate_reasons,
+        "twse": twse_comp,
+        "tpex": tpex_comp,
+        "total_official_universe_count": total_official_universe,
+        "total_valid_parsed_rows": len(daily_rows),
+        "total_board_coverage_pct": (
+            round(100.0 * len(daily_rows) / max(1, total_official_universe), 2)
+            if total_official_universe is not None
+            else None
+        ),
+        "source_evidence": source_evidence,
+    }
 
     return {
         "sector_map": sector_map,
         "shares_map": shares_map,
         "listing_map": listing_map,
         "daily_rows": daily_rows,
-        "official_eligible_count": len(daily_rows),
+        "official_eligible_count": max(total_official_universe, len(daily_rows)) if total_official_universe is not None else 0,
+        "official_raw_count": max(total_raw_rows, total_official_universe or 0, len(daily_rows)),
+        "board_completeness": board_completeness,
+        "source_evidence": source_evidence,
         "twse_count": twse_count,
         "tpex_count": tpex_count,
+        "twse_source": twse_source,
         "tpex_source": tpex_source,
+        "expected_tw_date": expected_tw_date,
         "inst_rows": inst_rows,
         "tpex_idx_bars": tpex_idx_bars,
         "twse_date": twse_date,

@@ -17,7 +17,37 @@ from .config import DATA_DIR
 CRYPTO_DB_PATH = DATA_DIR / "market_radar_crypto.sqlite3"
 
 
-def get_crypto_conn(db_path: Path = CRYPTO_DB_PATH) -> sqlite3.Connection:
+def ensure_crypto_sqlite_healthy_and_backup(
+    db_path: Path = CRYPTO_DB_PATH,
+    *,
+    create_backup: bool = False,
+    allow_fresh_init: bool | None = None,
+    site_data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Verify Crypto SQLite integrity via PRAGMA quick_check, recover from rotating backups if corrupt, and optionally refresh backups."""
+    from .db import ensure_sqlite_healthy_and_backup
+
+    return ensure_sqlite_healthy_and_backup(
+        db_path,
+        create_backup=create_backup,
+        allow_fresh_init=allow_fresh_init,
+        site_data_dir=site_data_dir,
+        owned_markets=("crypto",),
+    )
+
+
+def get_crypto_conn(
+    db_path: Path = CRYPTO_DB_PATH,
+    *,
+    allow_fresh_init: bool | None = None,
+    site_data_dir: Path | None = None,
+) -> sqlite3.Connection:
+    ensure_crypto_sqlite_healthy_and_backup(
+        db_path,
+        create_backup=False,
+        allow_fresh_init=allow_fresh_init,
+        site_data_dir=site_data_dir,
+    )
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=60)
     conn.row_factory = sqlite3.Row
@@ -99,12 +129,73 @@ def init_crypto_schema(conn: sqlite3.Connection) -> None:
             integrity_json TEXT NOT NULL,
             errors_json TEXT NOT NULL
         );
+
+        -- P1 Zero-LLM Market Structure Watermarks, Events & Compatibility Mapping
+        CREATE TABLE IF NOT EXISTS structure_watermarks (
+            market TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            timeframe TEXT NOT NULL,
+            last_closed_bar_ms INTEGER NOT NULL,
+            baseline_initialized_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_status TEXT NOT NULL DEFAULT 'OK',
+            closed_bars_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (market, symbol, timeframe)
+        );
+
+        CREATE TABLE IF NOT EXISTS structure_events (
+            event_id TEXT PRIMARY KEY,
+            fingerprint TEXT NOT NULL UNIQUE,
+            market TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            instrument_id TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            timeframe TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            tier TEXT NOT NULL DEFAULT 'SWING',
+            broken_level REAL NOT NULL,
+            pivot_time_ms INTEGER NOT NULL,
+            confirmed_time_ms INTEGER NOT NULL,
+            break_time_ms INTEGER NOT NULL,
+            break_close_time_ms INTEGER NOT NULL,
+            break_close REAL NOT NULL,
+            swing_length INTEGER NOT NULL DEFAULT 50,
+            trade_day_utc TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'market_radar_p1_structure',
+            study_status TEXT NOT NULL DEFAULT 'PENDING_STUDY',
+            retry_count INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT DEFAULT '',
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_se_market_status ON structure_events(market, study_status, break_close_time_ms DESC);
+        CREATE INDEX IF NOT EXISTS idx_se_sym_day ON structure_events(market, symbol, trade_day_utc);
+
+        CREATE TABLE IF NOT EXISTS event_compat_map (
+            canonical_fingerprint TEXT PRIMARY KEY,
+            canonical_event_id TEXT NOT NULL,
+            external_event_id TEXT NOT NULL,
+            external_source TEXT NOT NULL,
+            dismissed_or_processed INTEGER NOT NULL DEFAULT 0,
+            merged_at TEXT NOT NULL,
+            note TEXT DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_ecm_ext_id ON event_compat_map(external_event_id);
         """
     )
     conn.commit()
 
 
 def upsert_crypto_symbols(conn: sqlite3.Connection, symbols: list[dict[str, Any]]) -> None:
+    # Called only after a successfully validated official full exchangeInfo response.
+    # Never delete history; mark contracts no longer in the active official universe inactive.
+    active = [s["symbol"] for s in symbols]
+    if not active or len(set(active)) != len(active) or any(s.get("quoteAsset")!="USDT" or s.get("contractType")!="PERPETUAL" or s.get("status")!="TRADING" for s in symbols):
+        raise ValueError("Invalid complete active USDT-M universe")
+    conn.execute("UPDATE crypto_symbols SET status='INACTIVE' WHERE quote_asset='USDT' AND contract_type='PERPETUAL'")
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = [
         (
@@ -127,6 +218,7 @@ def upsert_crypto_symbols(conn: sqlite3.Connection, symbols: list[dict[str, Any]
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(symbol) DO UPDATE SET
             status=excluded.status,
+            base_asset=excluded.base_asset, quote_asset=excluded.quote_asset, contract_type=excluded.contract_type,
             onboard_date=excluded.onboard_date,
             price_precision=excluded.price_precision,
             qty_precision=excluded.qty_precision,

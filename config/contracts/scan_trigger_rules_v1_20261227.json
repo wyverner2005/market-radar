@@ -1,0 +1,69 @@
+{
+  "contract_version": "1.0.0",
+  "effective_date_tst": "2026-12-27",
+  "scope": "candidate_trigger_only",
+  "markets": {
+    "CRYPTO": {
+      "universe": "Binance USDT-M perpetuals",
+      "trigger_timeframe": "4H",
+      "direction": "bullish",
+      "event_types": [
+        "CHoCH",
+        "BOS"
+      ],
+      "review_timeframes": [
+        "4H",
+        "30M"
+      ],
+      "background_timeframe": "1D"
+    },
+    "TW": {
+      "universe": "Market Radar TW",
+      "trigger_timeframe": "1H",
+      "direction": "bullish",
+      "event_types": [
+        "CHoCH",
+        "BOS"
+      ],
+      "review_timeframes": [
+        "1D",
+        "1H"
+      ]
+    },
+    "US": {
+      "universe": "Market Radar US",
+      "trigger_timeframe": "1H",
+      "direction": "bullish",
+      "event_types": [
+        "CHoCH",
+        "BOS"
+      ],
+      "review_timeframes": [
+        "1D",
+        "1H"
+      ]
+    }
+  },
+  "rules": {
+    "closed_candle_required": true,
+    "detector": "Reuse verified Muse/RS Scanner structural detection and parameters; do not invent pivots, thresholds or mark unverified events confirmed.",
+    "freshness_gate_required": true,
+    "trigger_evidence": [
+      "instrument_id",
+      "event_id",
+      "trigger_type",
+      "trigger_timeframe",
+      "closed_bar_time",
+      "broken_structure_level",
+      "source"
+    ],
+    "dedup": "Merge same structural event across sources; keep stable event IDs and existing deletion/processing history; suppress repeats; distinct new events only under existing policy.",
+    "pending": "Retain existing pending events; only retry with new evidence of qualifying trigger, subject to existing retry policy; distinguish missing evidence from no qualifying trigger.",
+    "ranking": "Existing RS, volume, sector and Pattern Reference prioritization unchanged; not independent triggers.",
+    "grading": "Existing effective scoring contract and independent dual-timeframe S/A/B/Reject publication gate unchanged. Trigger alone is not approval.",
+    "preserve_existing_selections": true,
+    "no_backfill_rescan": true,
+    "schedules_unchanged": true,
+    "exchange_schema_unchanged": true
+  }
+}

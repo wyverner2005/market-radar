@@ -1,4 +1,4 @@
-name: Update Crypto Market (Hourly Binance USDT-M Perpetuals V3)
+name: Update Crypto Market (Hourly Binance USDT-M Perpetuals V2.3.2)
 
 on:
   schedule:
@@ -23,6 +23,11 @@ concurrency:
 
 jobs:
   update-crypto:
+    # SECURITY: Never attach a personal self-hosted runner to a PUBLIC repository.
+    # For legal non-US Binance USDT-M fetching, run the standalone push-only worker
+    # (`scripts/run_crypto_non_us_worker.sh`) from a private non-US/Taiwan Cloud Run Job
+    # or VPS (which publishes directly to `data-live`), OR configure an authorized
+    # non-US read-only endpoint in secret `BINANCE_FAPI_BASE_URL`.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -39,53 +44,128 @@ jobs:
       - name: Restore existing site/data from data-live branch
         run: bash scripts/publish_data_live.sh restore
 
-      - name: Restore dedicated Crypto SQLite cache (<40MB)
+      - name: Check if independent non-US push worker already refreshed data-live (unified validator + snapshot verifier)
+        id: worker_check
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from etl.market_calendar import parse_utc_iso, validate_manifest_fail_closed
+          from etl.verify_update_chain import verify_market_snapshot_consistency
+
+          site_data = Path("site/data")
+          p = site_data / "manifest.json"
+          now = datetime.now(timezone.utc)
+          fresh_worker = False
+          if p.exists():
+              try:
+                  mf_res = validate_manifest_fail_closed(p, "crypto", now_utc=now)
+                  snap_res = verify_market_snapshot_consistency(site_data, "crypto", now_utc=now)
+                  cr = json.loads(p.read_text(encoding="utf-8")).get("markets", {}).get("crypto", {})
+                  gen_dt = parse_utc_iso(cr.get("data_generated_at_utc"))
+                  env = cr.get("runner_environment") or {}
+                  age_min = ((now - gen_dt).total_seconds() / 60.0) if gen_dt else 9999.0
+                  if (
+                      mf_res.get("manifest_valid")
+                      and snap_res.get("status") == "PASS"
+                      and 0.0 <= age_min <= 55.0
+                      and env.get("github_actions") is False
+                  ):
+                      fresh_worker = True
+                      print(f"Independent non-US worker snapshot passed unified validator & snapshot parity ({age_min:.1f}m old); skipping redundant US runner fetch.")
+              except Exception as exc:
+                  print(f"Worker freshness pre-check failed closed: {exc}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"skip_fetch={'true' if fresh_worker else 'false'}\n")
+          EOF
+
+      - name: Restore dedicated Crypto SQLite cache & rotating backups (<50MB)
+        if: steps.worker_check.outputs.skip_fetch != 'true'
         uses: actions/cache@v4
         with:
-          path: data/market_radar_crypto.sqlite3
-          key: market-radar-sqlite-v3-crypto-${{ github.run_id }}
+          path: |
+            data/market_radar_crypto.sqlite3
+            data/market_radar_crypto.sqlite3.bak
+            data/market_radar_crypto.sqlite3.bak.1
+            data/market_radar_crypto.sqlite3.bak.2
+          key: market-radar-sqlite-v3-crypto-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             market-radar-sqlite-v3-crypto-
 
-      - name: Run autonomous Binance USDT Perpetuals ETL (Zero LLM)
+      - name: Run autonomous Binance USDT Perpetuals ETL + Zero-LLM P1 Structure Scan
+        if: steps.worker_check.outputs.skip_fetch != 'true'
         env:
           BINANCE_FAPI_BASE_URL: ${{ secrets.BINANCE_FAPI_BASE_URL }}
         run: |
-          FLAGS="--allow-stale-manifest"
+          FLAGS="--allow-stale-manifest --run-p1"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_full }}" = "true" ]; then
             FLAGS="$FLAGS --force-full"
           fi
           python3 -u -m etl.run_pipeline --market crypto $FLAGS
 
-      - name: Inspect Crypto health & publish snapshot or STALE manifest
-        id: publish
+      - name: Verify Crypto unified manifest validator + snapshot parity BEFORE publish
+        id: gate
+        if: steps.worker_check.outputs.skip_fetch != 'true'
         run: |
-          STATUS=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("freshness_status", "UNKNOWN"))')
-          AS_OF=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("latest_closed_candle_utc") or m.get("as_of_4h_utc") or "unknown")')
-          echo "crypto_freshness=${STATUS}" >> "$GITHUB_OUTPUT"
-          if [ "$STATUS" != "FRESH" ] && [ "$STATUS" != "STALE" ]; then
-            echo "Unexpected market health: $STATUS" >&2
-            exit 1
-          fi
-          if [ "$STATUS" = "STALE" ]; then
-            bash scripts/publish_data_live.sh publish "data(crypto): mark STALE manifest (preserved ${AS_OF})"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+          if python3 -m etl.verify_update_chain --market crypto --publish-gate --output crypto_publish_gate_report.json; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
           else
-            bash scripts/publish_data_live.sh publish "data(crypto): hourly snapshot ${AS_OF}"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "passed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify Crypto data integrity & freshness (fail job if STALE or FAIL)
+      - name: Generate Crypto SQLite backup SHA-256 checksum manifest
+        if: steps.worker_check.outputs.skip_fetch != 'true' && steps.gate.outputs.passed == 'true'
         run: |
           python3 - <<'EOF'
-          import json, sys
-          m = json.load(open("site/data/manifest.json", encoding="utf-8"))
-          cr = m.get("markets", {}).get("crypto", {})
-          print("Crypto Health:", json.dumps(cr, ensure_ascii=False, indent=2))
-          if cr.get("integrity_status") != "PASS" or cr.get("freshness_status") != "FRESH":
-              print("ERROR: Crypto market data is STALE or failed integrity checks. Last valid data was preserved.", file=sys.stderr)
-              sys.exit(1)
+          from pathlib import Path
+          from etl.crypto_db import CRYPTO_DB_PATH
+          from etl.db import write_sqlite_backup_checksum_manifest
+          write_sqlite_backup_checksum_manifest(CRYPTO_DB_PATH, Path("data/market_radar_crypto_sqlite_checksums.json"))
           EOF
+
+      - name: Upload durable Crypto SQLite backup verification artifact
+        if: steps.worker_check.outputs.skip_fetch != 'true' && steps.gate.outputs.passed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crypto-sqlite-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          path: |
+            data/market_radar_crypto_sqlite_checksums.json
+            data/market_radar_crypto.sqlite3.bak
+            crypto_publish_gate_report.json
+
+      - name: Publish verified Crypto snapshot OR restricted health-only manifest update
+        id: publish
+        run: |
+          if [ "${{ steps.worker_check.outputs.skip_fetch }}" = "true" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          STATUS=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("freshness_status", "UNKNOWN"))')
+          AS_OF=$(python3 -c 'import json; m=json.load(open("site/data/manifest.json", encoding="utf-8")).get("markets", {}).get("crypto", {}); print(m.get("market_data_as_of_utc") or m.get("as_of_4h_utc") or "unknown")')
+          echo "crypto_freshness=${STATUS}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ steps.gate.outputs.passed }}" = "true" ]; then
+            bash scripts/publish_data_live.sh publish "data(crypto): hourly snapshot ${AS_OF} (${STATUS})" crypto
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Gate FAILED: never publish quote/chart changes; allow ONLY restricted health-only manifest update
+          # proving all quote/chart content hashes are 100% unchanged, then fail the job!
+          case "$STATUS" in
+            SOURCE_ERROR|STALE|PARTIAL_COVERAGE)
+              bash scripts/publish_data_live.sh publish-health "data(crypto): health-only ${STATUS} manifest (preserved ${AS_OF})" crypto
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              echo "ERROR: Crypto gate failed (${STATUS}); published restricted health-only manifest with unchanged content hashes." >&2
+              exit 1
+              ;;
+            *)
+              echo "ERROR: Crypto gate failed with unexpected status=${STATUS}; refused publish and preserved last valid snapshot." >&2
+              exit 1
+              ;;
+          esac
 
   deploy-pages:
     needs: update-crypto
